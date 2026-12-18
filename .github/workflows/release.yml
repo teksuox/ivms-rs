@@ -1,0 +1,141 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-latest
+    env:
+      GO2RTC_VERSION: v1.11.0
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ivms-rs -> target
+
+      - name: Download go2rtc and its license
+        run: |
+          mkdir -p tools/go2rtc
+          curl -fsSL -o tools/go2rtc/go2rtc_linux_amd64 \
+            "https://github.com/AlexxIT/go2rtc/releases/download/${GO2RTC_VERSION}/go2rtc_linux_amd64"
+          curl -fsSL -o tools/go2rtc/LICENSE \
+            "https://raw.githubusercontent.com/AlexxIT/go2rtc/${GO2RTC_VERSION}/LICENSE"
+          chmod +x tools/go2rtc/go2rtc_linux_amd64
+          head -n 3 tools/go2rtc/LICENSE
+
+      - name: Test workspace
+        run: cargo test --manifest-path ivms-rs/Cargo.toml --workspace
+
+      - name: Build Linux package
+        run: |
+          cd ivms-rs
+          bash ./packaging/linux/build-package.sh
+          sha256sum dist/linux/ivms-web-linux-amd64.tar.gz > dist/linux/ivms-web-linux-amd64.tar.gz.sha256
+          cat dist/linux/ivms-web-linux-amd64.tar.gz.sha256
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ivms-web-linux-amd64
+          path: |
+            ivms-rs/dist/linux/ivms-web-linux-amd64.tar.gz
+            ivms-rs/dist/linux/ivms-web-linux-amd64.tar.gz.sha256
+          if-no-files-found: error
+
+  windows-amd64:
+    runs-on: windows-latest
+    env:
+      GO2RTC_VERSION: v1.11.0
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ivms-rs -> target
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Download go2rtc and its license
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tools/go2rtc | Out-Null
+          $zipUrl = "https://github.com/AlexxIT/go2rtc/releases/download/$env:GO2RTC_VERSION/go2rtc_win64.zip"
+          Invoke-WebRequest -Uri $zipUrl -OutFile go2rtc_win64.zip
+          Expand-Archive -Path go2rtc_win64.zip -DestinationPath go2rtc_win64 -Force
+          $exe = Get-ChildItem go2rtc_win64 -Recurse -Filter go2rtc_windows_amd64.exe | Select-Object -First 1
+          if (-not $exe) {
+            $exe = Get-ChildItem go2rtc_win64 -Recurse -Filter go2rtc.exe | Select-Object -First 1
+          }
+          if (-not $exe) { throw "go2rtc binary not found in release archive" }
+          Copy-Item $exe.FullName tools/go2rtc/go2rtc_windows_amd64.exe
+          $licUrl = "https://raw.githubusercontent.com/AlexxIT/go2rtc/$env:GO2RTC_VERSION/LICENSE"
+          Invoke-WebRequest -Uri $licUrl -OutFile tools/go2rtc/LICENSE
+          Get-Content tools/go2rtc/LICENSE -TotalCount 3
+
+      - name: Test workspace
+        run: cargo test --manifest-path ivms-rs/Cargo.toml --workspace
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          Set-Location ivms-rs
+          ./packaging/windows/build-installer.ps1
+          $exePath = "dist/windows/ivms-web-setup-0.1.0.exe"
+          $hash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
+          "$hash  ivms-web-setup-0.1.0.exe" | Set-Content "$exePath.sha256" -Encoding ascii
+          Get-Content "$exePath.sha256"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ivms-web-windows-amd64
+          path: |
+            ivms-rs/dist/windows/ivms-web-setup-0.1.0.exe
+            ivms-rs/dist/windows/ivms-web-setup-0.1.0.exe.sha256
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-amd64, windows-amd64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh release-assets
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --title "ivms-rs $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber

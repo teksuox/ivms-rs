@@ -1,0 +1,186 @@
+ivms-web 0.1.0 — instalación en Linux
+=====================================
+
+Contenido
+---------
+  ivms-web      binario del dashboard
+  go2rtc        sidecar para vídeo MSE
+  ivms-web.png  icono del programa (256x256)
+  ivms-web.svg  icono del programa (vectorial)
+  install.sh    instalador por usuario (pregunta los datos una sola vez)
+  uninstall.sh  desinstalador
+  LEEME.txt     este fichero
+
+Instalación
+-----------
+  tar xzf ivms-web-linux-amd64.tar.gz
+  cd ivms-web-linux-amd64
+  ./install.sh
+
+Sin sudo: es una instalación por usuario, igual que la de Windows.
+Todo queda en tu cuenta, arranca al iniciar sesión como servicio de
+usuario (systemd --user) y su icono vive en el área de notificaciones:
+un clic abre el panel; clic derecho → «Salir» lo detiene. No hay ventana
+de terminal. (En escritorios sin bandeja SNI —GNOME puro sin extensión—
+el icono puede no verse, pero el panel funciona igual.)
+
+El instalador pregunta:
+  - IP o nombre del NVR
+  - puerto HTTP (normalmente 80)
+  - usuario (admin)
+  - contraseña del NVR (no se muestra al escribirla)
+  - puerto del dashboard (8099)
+  - si quieres acceso desde la red local
+  - si debe seguir funcionando tras cerrar sesión (linger)
+  - contraseña del panel (mínimo 8 caracteres, distinta de la del NVR)
+
+Si ya tenías la instalación anterior como servicio de sistema
+(/etc/systemd/system/ivms-web.service), el instalador lo detecta y
+te ofrece quitarlo antes de seguir: no pueden convivir dos servicios en el
+mismo puerto. Las credenciales de aquella instalación no se migran: se
+pedirá la contraseña del NVR una vez.
+
+La contraseña del NVR se guarda cifrada con systemd-creds en ámbito de
+usuario. Si systemd-creds no está disponible, queda en
+~/.config/ivms-web/password con permisos 0600, solo para tu cuenta.
+
+La contraseña del panel no se guarda: solo su hash Argon2id, en
+~/.config/ivms-web/auth.json (0600). La sesión dura 30 días por
+navegador y se cierra con el botón "Salir" del panel.
+
+Configuración desde el panel
+----------------------------
+La pestaña "⚙ Configuración" (también en http://127.0.0.1:8099/settings)
+permite cambiar los datos del NVR sin editar ficheros:
+
+  - IP o nombre, puerto HTTP, usuario y contraseña del NVR. Antes de guardar
+    se prueba la conexión real; si falla, no se cambia nada. La contraseña
+    nunca se muestra ni vuelve al navegador: dejarla vacía conserva la actual
+    y una nueva se vuelve a cifrar en el mismo almacén del instalador
+    (ivms-web.cred con systemd-creds, o password 0600 si no está disponible).
+    El cambio se aplica en caliente, sin reiniciar el servicio.
+  - Inicio automático con Linux: marca o desmarca "Iniciar al abrir sesión".
+    Activa o desactiva el servicio de usuario ivms-web.service con
+    systemctl --user enable/disable.
+  - Cambiar la contraseña del panel: pide la actual, guarda el hash Argon2id
+    de la nueva y cierra las sesiones de otros navegadores.
+  - Acceso y almacenamiento: indica si el panel escucha solo en este equipo
+    (127.0.0.1) o en red (con el puerto del relay de vídeo), y dónde se cifra
+    la contraseña del NVR.
+
+Grabaciones
+-----------
+La pestaña "🎞 Grabaciones" muestra lo grabado por el NVR en un día:
+
+  - elige canal, día (‹ › / Hoy) y mira la línea de tiempo;
+  - rueda del ratón sobre la línea: zoom de 24 h a 1 min, anclado al cursor;
+  - arrastra la línea para moverte; botones − / + / 24 h;
+  - velocidad x1 / x2 / x4 / x8 con los botones del reproductor;
+  - haz clic en una franja o en un clip de la lista para reproducirlo;
+  - controles: ⏪ 30 s, ⏩ 30 s, clip anterior/siguiente, pausa y ⏹;
+  - las horas son las del NVR (la zona del equipo, no la del sistema);
+  - la reproducción no lleva audio; para guardar un fichero usa ⤓ Guardar.
+
+Guardar vídeo (MP4)
+-------------------
+El botón "⤓ Guardar" de la pestaña de grabaciones guarda un intervalo en
+MP4 (H.264, sin sonido), con nombre CH<canal>_<AAAAMMDD>_<HHMMSS>-<HHMMSS>.mp4:
+
+  - elige canal, día y horas desde/hasta; el diálogo muestra lo pedido
+    frente a lo grabado en ese intervalo;
+  - se lee del NVR a 8x, así que tarda aproximadamente 1/8 de la duración
+    pedida (más los cambios de tramo/clip), y el navegador va recibiendo
+    el MP4 mientras se genera;
+  - si el intervalo cruza varios clips del NVR, se unen en un solo MP4;
+  - máximo 12 horas por guardado y 2 guardados a la vez.
+
+Las velocidades son reales: el NVR entrega la grabación acelerada y el
+navegador la consume al mismo ritmo. Se permiten hasta 3 reproducciones a la
+vez; las olvidadas se liberan solas a las 6 horas. Las credenciales del NVR
+nunca llegan al navegador: el servidor abre el RTSP de grabación y lo sirve
+como vídeo MSE.
+
+Dónde queda todo (en tu cuenta)
+-------------------------------
+  ~/.local/share/ivms-web/ivms-web        binario
+  ~/.local/share/ivms-web/go2rtc          sidecar
+  ~/.local/bin/ivms-web                   enlace al binario
+  ~/.config/ivms-web/config.json          IP, puerto, usuario y puerto web
+  ~/.config/ivms-web/ivms-web.cred        contraseña del NVR cifrada
+  ~/.config/ivms-web/password             respaldo 0600 sin systemd-creds
+  ~/.config/ivms-web/auth.json            hash del panel y secreto de sesiones
+  ~/.config/systemd/user/ivms-web.service servicio de usuario
+  ~/.local/share/applications/ivms-web.desktop  acceso en el menú
+  ~/.local/share/icons/hicolor/.../apps/ivms-web.*  icono
+  ~/.local/state/ivms-web/                estado de la UI (ocultas y orden)
+
+Uso
+---
+  systemctl --user status ivms-web
+  journalctl --user -u ivms-web -f
+  systemctl --user restart ivms-web
+  systemctl --user stop ivms-web
+
+  http://127.0.0.1:8099/   (o la IP del equipo si elegiste acceso LAN)
+
+O desde el icono del área de notificaciones: clic = abrir el panel,
+clic derecho → «Salir» = parar el servicio.
+
+Pantalla completa (solo cámaras): el botón "⛶ Pantalla completa" de las
+pestañas Cámaras y Muro (o la tecla F) deja únicamente las cámaras a
+toda la pantalla, sin cabecera ni barras; se sale con Esc o con el
+botón "✕ Salir" de la esquina. La vista grande de una cámara y el
+reproductor de grabaciones tienen su propio botón ⛶.
+
+Muro personalizable: en la pestaña Muro, el botón "✎ A medida" abre un
+editor para elegir filas y columnas (de 1 a 4 de cada una) y colocar una
+cámara en cada casilla (arrastra una cámara de la lista a la casilla, o
+pulsa la cámara y luego la casilla; arrastrar una casilla ocupada a otra
+las intercambia). "Aplicar al muro" guarda la grilla en este navegador;
+los botones de diseño de la barra siguen como plantillas rápidas.
+
+Cambiar las contraseñas
+-----------------------
+Lo más cómodo es la pestaña "⚙ Configuración" del panel: permite cambiar IP,
+puerto, usuario y contraseña del NVR (probando la conexión antes de guardar) y
+la contraseña del panel, sin reinstalar ni reiniciar el servicio.
+
+También puedes volver a ejecutar install.sh. Si dejas una contraseña vacía, se
+conserva la actual.
+
+Solo la del panel, sin tocar el resto (desde el panel ya no hace falta
+reiniciar; por línea de comandos sí):
+
+  printf '%s' 'NUEVA_CLAVE' | ~/.local/share/ivms-web/ivms-web \
+       --set-panel-password --auth ~/.config/ivms-web/auth.json
+  systemctl --user restart ivms-web
+
+Acceso desde la red (LAN o VPN)
+-------------------------------
+La pestaña "⚙ Configuración" indica el modo de acceso actual. Si respondiste
+"s" al instalar, escucha en 0.0.0.0. Si no, edita
+~/.config/ivms-web/config.json, cambia "listen" a "0.0.0.0" y reinicia:
+
+  systemctl --user restart ivms-web
+
+Con acceso en red:
+  - el panel y el vídeo siguen pidiendo la contraseña del panel;
+  - go2rtc solo escucha en 127.0.0.1; el WebSocket pasa por un relay
+    autenticado en el puerto del panel + 1 (8100) que exige la cookie;
+  - abre los puertos 8099 y 8100 en el firewall.
+
+Aviso: el panel habla HTTP sin cifrar. En una red de confianza es aceptable,
+pero para usarlo desde fuera de casa emplea una VPN (WireGuard/Tailscale) o
+un proxy con HTTPS. Sin HTTPS, la contraseña viaja en claro por la red.
+
+Seguir tras cerrar sesión
+-------------------------
+El instalador puede activar «linger» (loginctl): el servicio sigue tras
+cerrar sesión y el icono reaparece al volver a entrar. Sin linger, el
+servicio vive mientras tengas sesión iniciada.
+
+Desinstalar
+-----------
+  ./uninstall.sh            conserva configuración y datos
+  ./uninstall.sh --purge    borra también ~/.config/ivms-web y
+                            ~/.local/state/ivms-web (incluye contraseñas)

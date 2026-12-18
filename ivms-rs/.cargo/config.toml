@@ -1,0 +1,7 @@
+# Vinculador para el host GNU (MinGW-w64).
+# Requiere `gcc` en el PATH: %LOCALAPPDATA%\Programs\mingw64\bin
+[target.x86_64-pc-windows-gnu]
+linker = "gcc"
+
+[build]
+jobs = 4

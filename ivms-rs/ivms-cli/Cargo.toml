@@ -1,0 +1,16 @@
+[package]
+name = "ivms-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI para el cliente ISAPI/RTSP en Rust"
+
+[[bin]]
+name = "ivms"
+path = "src/main.rs"
+
+[dependencies]
+ivms-core = { path = "../ivms-core" }
+clap = { version = "4", features = ["derive", "env"] }
+serde_json = "1"
+anyhow = "1"

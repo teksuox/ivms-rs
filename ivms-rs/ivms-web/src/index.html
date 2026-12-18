@@ -1,0 +1,3565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ivms-web · Cámaras</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" type="image/x-icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2d3340;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #4493f8;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  /* ---------- cabecera ---------- */
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .logo {
+    width: 30px; height: 30px; border-radius: 7px;
+    background: linear-gradient(135deg, var(--accent), #7c3aed);
+    display: grid; place-items: center; font-weight: 700; color: #fff;
+  }
+  .brand h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .brand .sub { color: var(--muted); font-size: 12px; }
+  .device {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    color: var(--muted); font-size: 12px;
+    margin-left: auto;
+  }
+  .device b { color: var(--text); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .dot.off { background: var(--bad); }
+
+  /* ---------- barra de herramientas ---------- */
+  .toolbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 14px 22px;
+  }
+  button, .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 13px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #232b3a; border-color: #3d4657; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #3584e4; }
+  button.active { border-color: var(--accent); color: var(--accent); }
+  .count {
+    color: var(--muted); font-size: 13px;
+    margin-left: 4px;
+  }
+  .count b { color: var(--text); }
+  .spacer { flex: 1; }
+  .hint { color: var(--muted); font-size: 12px; user-select: none; }
+
+  /* ---------- rejilla ---------- */
+  main { padding: 6px 22px 40px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 14px;
+  }
+  .tile {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    transition: border-color .15s, transform .15s;
+  }
+  .tile:hover { border-color: #3d4657; transform: translateY(-1px); }
+  .tile.novideo { opacity: .62; }
+  .tile.dragging { opacity: .4; border-style: dashed; }
+  .tile.drop-target { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .thumb img, .thumb video { -webkit-user-drag: none; }
+
+  .thumb {
+    height: 132px;
+    background:
+      repeating-linear-gradient(45deg, #10151d 0 12px, #131924 12px 24px);
+    display: grid; place-items: center;
+    position: relative;
+    color: #454e5e;
+    font-size: 30px;
+    letter-spacing: 3px;
+    overflow: hidden;
+    cursor: grab;
+  }
+  .thumb .snap {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    z-index: 0;
+    display: block;
+  }
+  .thumb .ph { display: none; }
+  .thumb.nosnap .ph { display: block; }
+  .thumb .cam-id, .thumb .badge { z-index: 2; }
+  .thumb .cam-id {
+    position: absolute; top: 8px; left: 10px;
+    font-size: 11px; color: var(--muted);
+    background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 5px;
+    letter-spacing: 0;
+  }
+  .thumb .badge {
+    position: absolute; top: 8px; right: 10px;
+    font-size: 10px; font-weight: 700; letter-spacing: .6px;
+    padding: 3px 8px; border-radius: 20px;
+    background: rgba(0,0,0,.6);
+  }
+  .badge.ok    { color: var(--ok);   border: 1px solid rgba(63,185,80,.5); }
+  .badge.warn  { color: var(--warn); border: 1px solid rgba(210,153,34,.5); }
+  .badge.bad   { color: var(--bad);  border: 1px solid rgba(248,81,73,.5); }
+
+  .thumb .grip {
+    position: absolute; right: 8px; bottom: 6px; z-index: 3;
+    font-size: 14px; line-height: 1;
+    color: #cbd5e1; background: rgba(0,0,0,.55);
+    padding: 2px 6px; border-radius: 5px; cursor: grab;
+  }
+
+  /* vídeo MSE sobre la miniatura */
+  .thumb .live {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    opacity: 0;
+    background: #000;
+    transition: opacity .25s;
+    display: block;
+  }
+  .thumb.playing .live { opacity: 1; }
+  .thumb.playing .snap { opacity: 0; }
+  .thumb .live-tag {
+    position: absolute; left: 10px; bottom: 8px;
+    z-index: 3; display: none; align-items: center; gap: 5px;
+    font-size: 10px; font-weight: 700; letter-spacing: .6px;
+    color: #fff; background: rgba(200, 30, 30, .85);
+    padding: 2px 7px; border-radius: 4px;
+  }
+  .thumb.playing .live-tag { display: inline-flex; }
+  .live-tag::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: #fff; animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+  /* ---------- modal de vídeo ---------- */
+  .modal {
+    position: fixed; inset: 0; z-index: 150;
+    background: rgba(0,0,0,.8);
+    display: grid; place-items: center;
+    padding: 24px;
+  }
+  .modal[hidden] { display: none; }
+  .modal-box {
+    width: min(1100px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  }
+  .modal-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head .title { font-weight: 600; }
+  .modal-head .spacer { flex: 1; }
+  .modal-head button { padding: 4px 10px; }
+  .modal-head .live-tag {
+    position: static; display: none; align-items: center; gap: 5px;
+    font-size: 10px; font-weight: 700; letter-spacing: .6px;
+    color: #fff; background: rgba(200, 30, 30, .85);
+    padding: 3px 8px; border-radius: 4px;
+  }
+  .modal-box.playing .live-tag { display: inline-flex; }
+  .modal video {
+    display: block; width: 100%; max-height: 72vh;
+    background: #000; aspect-ratio: 16 / 9; object-fit: contain;
+  }
+  .modal-foot {
+    padding: 8px 14px; color: var(--muted); font-size: 12px;
+    display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  }
+  .modal-foot button { padding: 4px 10px; font-size: 12px; }
+
+  /* ---------- diálogo de guardado ---------- */
+  .modal-box.save-box { width: min(540px, 100%); }
+  .save-body { padding: 14px; display: grid; gap: 12px; }
+  .save-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .save-row label {
+    flex: 1; min-width: 130px; display: grid; gap: 5px;
+    color: var(--muted); font-size: 12px;
+  }
+  .save-row select, .save-row input { width: 100%; }
+  .save-clips {
+    font-size: 12px; color: var(--muted); line-height: 1.5;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px;
+  }
+  .save-clips b { color: var(--text); font-weight: 600; }
+  .save-hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .save-name {
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    color: #9cc4ff; word-break: break-all;
+  }
+  .save-status { font-size: 12px; color: var(--muted); }
+  .save-status.bad { color: #ff8d8d; }
+
+  .tile .info { padding: 11px 13px 13px; }
+  .tile .name {
+    font-weight: 600; font-size: 14px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tile .meta {
+    color: var(--muted); font-size: 12px; margin-top: 3px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .tile .meta code {
+    background: var(--panel-2); padding: 1px 5px; border-radius: 4px;
+    font-size: 11px; color: #9fb0c8;
+  }
+  .actions {
+    display: flex; gap: 7px; margin-top: 11px;
+  }
+  .actions button { flex: 1; padding: 6px 8px; font-size: 12px; }
+  .actions .eye { flex: 0 0 auto; width: 34px; }
+
+  .empty {
+    text-align: center; color: var(--muted);
+    padding: 60px 20px; font-size: 15px;
+  }
+  .empty .big { font-size: 40px; margin-bottom: 10px; }
+
+  /* aviso */
+  #toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--panel-2); border: 1px solid var(--border);
+    padding: 10px 18px; border-radius: 8px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: .25s; z-index: 300;
+    max-width: 80vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.err { border-color: var(--bad); color: #ffb3ae; }
+
+  footer { color: #4d5666; font-size: 11px; text-align: center; padding: 0 0 26px; }
+
+  [hidden] { display: none !important; }
+
+  /* ---------- pestañas ---------- */
+  .tabs {
+    display: flex; gap: 4px; margin-left: auto;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 3px;
+  }
+  .tabs button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 5px 13px; border-radius: 6px; font-size: 13px;
+  }
+  .tabs button:hover { background: transparent; color: var(--text); }
+  .tabs button.on {
+    background: var(--panel); color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  /* ---------- grabaciones ---------- */
+  body[data-view="rec"] .toolbar { display: none !important; }
+  body[data-view="rec"] #empty { display: none !important; }
+  #rec { padding: 2px 0 10px; }
+  .recbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 4px 0 12px;
+  }
+  .recbar label {
+    color: var(--muted); font-size: 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .recbar select, .recbar input[type="date"] {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 9px; font-size: 13px; font-family: inherit;
+  }
+  .recbar .date-nav { display: flex; align-items: center; gap: 6px; }
+  .recbar button { padding: 6px 11px; }
+  .recbar .zoom { display: flex; align-items: center; gap: 6px; }
+  .rec-window {
+    font-variant-numeric: tabular-nums; color: var(--muted);
+    font-size: 12px; white-space: nowrap;
+  }
+
+  .rec-timeline {
+    position: relative; height: 66px; margin-bottom: 14px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 9px; overflow: hidden; cursor: crosshair;
+    user-select: none; touch-action: none;
+  }
+  .rec-timeline.grabbing { cursor: grabbing; }
+  .rec-timeline .hint-zoom {
+    position: absolute; right: 7px; bottom: 3px; z-index: 2;
+    color: #4c5768; font-size: 10px; pointer-events: none;
+    letter-spacing: .2px;
+  }
+  .rec-tick {
+    position: absolute; top: 0; bottom: 0; width: 1px;
+    background: #232b3a; pointer-events: none;
+  }
+  .rec-tick span {
+    position: absolute; top: 3px; left: 4px;
+    font-size: 10px; color: #5d6878; letter-spacing: .3px;
+  }
+  .rec-clip {
+    position: absolute; top: 24px; height: 30px; min-width: 2px;
+    background: linear-gradient(180deg, #3d6fb8, #2f5b9b);
+    border: 1px solid #5b8fd6; border-radius: 4px;
+    cursor: pointer; transition: filter .15s, background .15s;
+  }
+  .rec-clip:hover { filter: brightness(1.25); }
+  .rec-clip.on { background: linear-gradient(180deg, var(--accent), #2f6fce); border-color: #9cc4ff; }
+  .rec-cursor {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--warn); box-shadow: 0 0 6px var(--warn);
+    pointer-events: none;
+  }
+
+  .rec-main {
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(270px, 1fr);
+    gap: 14px; align-items: start;
+  }
+  @media (max-width: 900px) { .rec-main { grid-template-columns: 1fr; } }
+  .rec-player {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .rec-video-wrap { position: relative; background: #000; }
+  .rec-player video {
+    display: block; width: 100%; aspect-ratio: 16 / 9;
+    background: #000; object-fit: contain;
+  }
+  .rec-overlay {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    color: #6b7687; font-size: 13px; text-align: center; padding: 20px;
+    pointer-events: none;
+  }
+  .rec-overlay[hidden] { display: none; }
+  .rec-controls {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    padding: 9px 11px; border-top: 1px solid var(--border);
+  }
+  .rec-controls button { padding: 6px 10px; font-size: 12px; }
+  .rec-controls .speeds {
+    display: inline-flex; gap: 2px; padding: 2px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 7px;
+  }
+  .rec-controls .speeds button {
+    padding: 3px 8px; min-width: 31px; border: 0; border-radius: 5px;
+    background: transparent; font-variant-numeric: tabular-nums;
+  }
+  .rec-controls .speeds button:hover { background: #2b3546; }
+  .rec-controls .speeds button.on {
+    background: var(--accent); color: #fff;
+  }
+  .rec-controls .clock {
+    font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted);
+  }
+  .rec-list {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; overflow: auto; max-height: 62vh;
+  }
+  .rec-list-head {
+    padding: 9px 12px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0;
+    background: var(--panel); z-index: 1;
+  }
+  .rec-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-bottom: 1px solid #1e2532;
+    cursor: pointer; font-size: 13px;
+  }
+  .rec-item:last-child { border-bottom: 0; }
+  .rec-item:hover { background: var(--panel-2); }
+  .rec-item.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+  .rec-item .num { color: #5d6878; font-size: 11px; width: 22px; }
+  .rec-item .when { flex: 1; font-variant-numeric: tabular-nums; }
+  .rec-item .dur { color: var(--muted); font-size: 11px; }
+
+  /* ---------- muro: diseños de 1 a 10 cámaras ---------- */
+  body[data-view="wall"] {
+    height: 100vh; display: flex; flex-direction: column;
+    overflow: hidden; background: #000;
+  }
+  body[data-view="wall"] .device,
+  body[data-view="wall"] .toolbar,
+  body[data-view="wall"] footer,
+  body[data-view="wall"] #empty { display: none !important; }
+  body[data-view="wall"] header { flex: 0 0 auto; padding: 8px 14px; }
+  body[data-view="wall"] h1 { font-size: 15px; }
+  body[data-view="wall"] .sub { display: none; }
+  body[data-view="wall"] main { flex: 1 1 auto; min-height: 0; padding: 0; }
+  body[data-view="wall"] .wall-grid { height: 100%; }
+
+  /* barra de diseños */
+  .wallbar {
+    display: none; flex: 0 0 auto; align-items: center; gap: 8px;
+    padding: 6px 14px; background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+  }
+  body[data-view="wall"] .wallbar { display: flex; }
+  .wallbar .lays { display: flex; gap: 6px; flex-wrap: wrap; }
+  .wallbar button {
+    padding: 3px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 5px; line-height: 0;
+  }
+  .wallbar button.lay-custom {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; line-height: 1; font-size: 12px;
+  }
+  .wallbar button:hover { border-color: #3d4b5f; }
+  .wallbar button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .wallbar .ico {
+    display: grid; gap: 1px; width: 30px; height: 20px; background: #05070a;
+  }
+  .wallbar .ico i { display: block; background: #33404f; border-radius: 1px; }
+  .wallbar .ico i.main { background: #6b7f99; }
+  .wallbar .sep { width: 1px; height: 20px; background: var(--border); }
+  .wallbar #wall-page {
+    color: var(--muted); font-size: 12px; min-width: 34px; text-align: center;
+  }
+  .wallbar button:disabled { opacity: .35; }
+
+  .wall-grid {
+    display: grid;
+    gap: 3px; background: #000;
+  }
+  .wall-grid .tile {
+    display: flex; min-width: 0; min-height: 0;
+    background: #000; border: 1px solid #1b2330;
+    border-radius: 0; overflow: hidden;
+  }
+  .wall-grid .tile:hover { transform: none; border-color: #33404f; }
+  .wall-grid .thumb {
+    width: 100%; height: 100%; cursor: pointer; background: #000;
+  }
+  .wall-grid .thumb .live,
+  .wall-grid .thumb .snap { object-fit: contain; }
+  .wall-grid .wall-name {
+    display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    padding: 16px 8px 5px; font-size: 11px; color: #e6edf3;
+    background: linear-gradient(transparent, rgba(0,0,0,.8));
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 1px 2px #000;
+  }
+  .wall-grid .tile.main .wall-name { font-size: 13px; padding: 22px 12px 7px; }
+  .wall-grid .empty-slot { background: #05070a; border-color: #141b25; }
+  .wall-grid .empty-slot .thumb { background: none; cursor: default; }
+  .wall-grid .empty-slot .ph-empty {
+    color: #1d2632; font-size: 11px; letter-spacing: 1px;
+  }
+
+  /* editor de la grilla a medida del muro */
+  .modal-box.wall-edit-box { width: min(880px, 100%); }
+  .wall-edit-body { padding: 14px; display: grid; gap: 12px; }
+  .wall-edit-row {
+    display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end;
+  }
+  .wall-edit-row label {
+    display: grid; gap: 4px; color: var(--muted); font-size: 12px;
+  }
+  .wall-edit-row select {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 9px; font-size: 13px; font-family: inherit;
+  }
+  .wall-edit-row .hint { flex: 1 1 240px; line-height: 1.4; }
+  .wall-edit-layout {
+    display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(170px, 1fr);
+    gap: 12px; align-items: start;
+  }
+  @media (max-width: 700px) {
+    .wall-edit-layout { grid-template-columns: 1fr; }
+  }
+  .wall-preview {
+    display: grid; gap: 4px; padding: 4px; min-height: 190px;
+    background: #05070a; border: 1px solid var(--border);
+    border-radius: 8px; align-content: stretch;
+  }
+  .wp-slot {
+    min-height: 64px; min-width: 0; padding: 5px;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; text-align: center; position: relative;
+    border: 1px dashed #2a3444; border-radius: 5px;
+    background: #0b0f16; color: var(--muted); overflow: hidden;
+    cursor: pointer;
+  }
+  .wp-slot.filled {
+    border-style: solid; border-color: #33475f;
+    background: #121a25; color: var(--text); cursor: grab;
+  }
+  .wp-slot.dragging { opacity: .45; }
+  .wp-slot.drop-target { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .wp-slot .wp-id {
+    font-size: 10px; font-weight: 700; letter-spacing: .4px; color: var(--muted);
+  }
+  .wp-slot .wp-name {
+    font-size: 11px; margin-top: 2px; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .wp-slot .wp-empty { font-size: 11px; color: #4b5668; }
+  .wp-slot .wp-x {
+    position: absolute; top: 3px; right: 3px; z-index: 2;
+    padding: 1px 5px; font-size: 10px; line-height: 1.2;
+    border-radius: 4px; background: rgba(0,0,0,.55);
+  }
+  .wall-palette {
+    min-width: 0; padding: 8px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--panel-2);
+  }
+  .wall-pal-sub {
+    font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: .5px; margin-bottom: 6px;
+  }
+  .wall-cams {
+    display: grid; gap: 4px; max-height: 270px; overflow: auto;
+  }
+  .wall-cam {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px; font-size: 12px; border-radius: 6px;
+    text-align: left; line-height: 1.3; cursor: grab; min-width: 0;
+  }
+  .wall-cam .cid {
+    color: var(--muted); font-weight: 700; font-size: 10px; flex: 0 0 auto;
+  }
+  .wall-cam .cname {
+    min-width: 0; flex: 1; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wall-cam .cused {
+    flex: 0 0 auto; color: var(--ok); font-size: 10px;
+  }
+  .wall-cam.novideo { opacity: .55; }
+  .wall-cam.used { border-color: #3b5a7f; }
+  .wall-cam.sel {
+    border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent);
+    background: #22314a; color: #fff;
+  }
+
+  /* ---------- configuración ---------- */
+  body[data-view="settings"] .toolbar,
+  body[data-view="settings"] #empty { display: none !important; }
+  #settings {
+    max-width: 900px; margin: 0 auto; padding: 6px 0 26px;
+    display: grid; gap: 16px;
+  }
+  #settings h2 { margin: 0; font-size: 15px; }
+  .settings-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 18px;
+    display: grid; gap: 12px;
+  }
+  .settings-card .sub {
+    margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55;
+  }
+  .form-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+  }
+  .field { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+  .field input {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 8px 10px; font-size: 13px; font-family: inherit;
+  }
+  .field input:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .field input:disabled { opacity: .5; }
+  .form-actions {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .settings-card .toggle {
+    display: inline-flex; align-items: center; gap: 9px;
+    cursor: pointer; user-select: none; font-size: 13px; width: fit-content;
+  }
+  .settings-card .toggle input {
+    width: 18px; height: 18px; margin: 0; accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .settings-card .toggle input:disabled { cursor: not-allowed; }
+  .settings-card .toggle input:disabled + span { color: var(--muted); }
+  .status { color: var(--muted); font-size: 12px; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: #ff8d8d; }
+  .kv {
+    display: grid; grid-template-columns: max-content 1fr;
+    gap: 5px 14px; font-size: 12px; margin: 0;
+  }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+
+  /* ---------- pantalla completa: solo las cámaras ---------- */
+  .fs-exit {
+    display: none;
+    position: fixed; top: 10px; right: 10px; z-index: 130;
+    background: rgba(0,0,0,.62); color: #fff;
+    border: 1px solid rgba(255,255,255,.35);
+    opacity: .45;
+  }
+  .fs-exit:hover { opacity: 1; background: rgba(0,0,0,.82); }
+  main:fullscreen .fs-exit,
+  main.pseudo-fs .fs-exit { display: block; }
+
+  main:fullscreen,
+  main.pseudo-fs { background: #000; padding: 6px; overflow: auto; }
+  main.pseudo-fs { position: fixed; inset: 0; z-index: 120; }
+  main:fullscreen .grid,
+  main.pseudo-fs .grid {
+    height: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  main:fullscreen .tile,
+  main.pseudo-fs .tile { display: flex; flex-direction: column; min-height: 0; }
+  main:fullscreen .thumb,
+  main.pseudo-fs .thumb { flex: 1 1 auto; height: auto; min-height: 0; }
+  main:fullscreen .tile .info,
+  main.pseudo-fs .tile .info { display: none; }
+  main:fullscreen .wall-grid,
+  main.pseudo-fs .wall-grid { height: 100%; }
+
+  .rec-player:fullscreen,
+  .rec-player.pseudo-fs {
+    background: #000; border: 0; border-radius: 0;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+  }
+  .rec-player.pseudo-fs { position: fixed; inset: 0; z-index: 130; }
+  .rec-player:fullscreen .rec-video-wrap,
+  .rec-player.pseudo-fs .rec-video-wrap {
+    flex: 1 1 auto; min-height: 0; display: flex;
+  }
+  .rec-player:fullscreen video,
+  .rec-player.pseudo-fs video {
+    flex: 1; min-height: 0; width: 100%; height: 100%; aspect-ratio: auto;
+  }
+
+  .modal-box:fullscreen,
+  .modal-box.pseudo-fs {
+    width: 100%; height: 100%; border-radius: 0; background: #000;
+    display: flex; flex-direction: column;
+  }
+  .modal-box.pseudo-fs { position: fixed; inset: 0; z-index: 160; }
+  .modal-box:fullscreen video,
+  .modal-box.pseudo-fs video {
+    flex: 1; min-height: 0; max-height: none; height: auto;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">iV</div>
+    <div>
+      <h1>ivms-web</h1>
+      <div class="sub">Gestión de cámaras · ISAPI</div>
+    </div>
+  </div>
+  <div class="device" id="device">
+    <span><span class="dot off" id="conn"></span> <b id="d-name">conectando…</b></span>
+    <span>Modelo <b id="d-model">—</b></span>
+    <span>Firmware <b id="d-fw">—</b></span>
+    <span>MAC <b id="d-mac">—</b></span>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="grid" class="on">▦ Cámaras</button>
+    <button data-view="wall">🖥 Muro</button>
+    <button data-view="rec">🎞 Grabaciones</button>
+    <button data-view="settings">⚙ Configuración</button>
+  </nav>
+  <button class="btn" id="logout" title="Cerrar la sesión del panel">Salir</button>
+</header>
+
+<div class="wallbar" id="wallbar">
+  <span class="lays" id="wall-lays"></span>
+  <span class="spacer"></span>
+  <button id="wall-fs" title="Solo las cámaras, a pantalla completa (F)">⛶ Pantalla completa</button>
+  <span class="sep"></span>
+  <button id="wall-prev" title="Página anterior">‹</button>
+  <span id="wall-page">1/1</span>
+  <button id="wall-next" title="Página siguiente">›</button>
+</div>
+
+<div class="toolbar">
+  <button class="primary" id="btn-hide">🙈 Ocultar sin vídeo</button>
+  <button id="btn-show">👁 Mostrar todas</button>
+  <button id="btn-show-hidden" title="Vuelve a mostrar las que ocultaste a mano">↺ Recuperar ocultas</button>
+  <button id="btn-fs" title="Solo las cámaras, a pantalla completa (F)">⛶ Pantalla completa</button>
+  <span class="count" id="count"></span>
+  <span class="spacer"></span>
+  <span class="hint" title="Arrastra una cámara y suéltala en otra posición">⠿ Arrastra para ordenar</span>
+</div>
+
+<main>
+  <button class="fs-exit" id="fs-exit" title="Salir de pantalla completa (Esc)">✕ Salir</button>
+  <div class="grid" id="grid"></div>
+  <div class="wall-grid" id="wall" hidden></div>
+  <div class="empty" id="empty" style="display:none">
+    <div class="big">🙈</div>
+    No hay cámaras que mostrar.<br>
+    <button style="margin-top:14px" onclick="showAll()">Mostrar todas</button>
+  </div>
+
+  <section id="rec" hidden>
+    <div class="recbar">
+      <label>Canal
+        <select id="rec-channel"></select>
+      </label>
+      <span class="date-nav">
+        <button id="rec-prev" title="Día anterior">‹</button>
+        <input type="date" id="rec-date">
+        <button id="rec-next" title="Día siguiente">›</button>
+        <button id="rec-today">Hoy</button>
+      </span>
+      <button id="rec-reload" title="Volver a buscar">↻</button>
+      <span class="rec-window" id="rec-window">00:00–24:00 · 24 h</span>
+      <span class="spacer"></span>
+      <span class="zoom">
+        <button id="rec-zoom-out" title="Alejar la línea de tiempo">−</button>
+        <button id="rec-zoom-in" title="Acercar la línea de tiempo">+</button>
+        <button id="rec-fit" title="Ver las 24 horas">24 h</button>
+      </span>
+      <span class="hint" id="rec-status">hora del NVR</span>
+    </div>
+
+    <div class="rec-timeline" id="rec-timeline"
+         title="Rueda del ratón: acercar o alejar · Arrastrar: mover la ventana · Clic: reproducir desde ese momento">
+      <div id="rec-ticks"></div>
+      <div id="rec-lane"></div>
+      <div class="rec-cursor" id="rec-cursor" hidden></div>
+      <span class="hint-zoom">Rueda: zoom · Arrastra: mover · Clic: reproducir</span>
+    </div>
+
+    <div class="rec-main">
+      <div class="rec-player">
+        <div class="rec-video-wrap">
+          <video id="rec-video" muted playsinline></video>
+          <div class="rec-overlay" id="rec-overlay">
+            Elige un clip de la lista para reproducirlo.
+          </div>
+        </div>
+        <div class="rec-controls">
+          <button id="rec-rew" title="Retroceder 30 segundos">⏪ 30 s</button>
+          <button id="rec-prevclip" title="Clip anterior">⏮</button>
+          <button id="rec-play" class="primary" title="Reproducir / pausar">▶</button>
+          <button id="rec-nextclip" title="Clip siguiente">⏭</button>
+          <button id="rec-fwd" title="Avanzar 30 segundos">30 s ⏩</button>
+          <span class="speeds" id="rec-speeds" title="Velocidad de reproducción">
+            <button data-speed="1" class="on" title="Velocidad normal">x1</button>
+            <button data-speed="2" title="Doble velocidad (NVR nativo)">x2</button>
+            <button data-speed="4" title="Cuádruple velocidad (NVR nativo)">x4</button>
+            <button data-speed="8" title="Óctuple velocidad (NVR nativo)">x8</button>
+          </span>
+          <span class="spacer"></span>
+          <span class="clock" id="rec-clock">—</span>
+          <button id="rec-save" title="Guardar un intervalo en MP4">⤓ Guardar</button>
+          <button id="rec-fs" title="Solo el vídeo, a pantalla completa (F)">⛶</button>
+          <button id="rec-stop" title="Detener la reproducción">⏹</button>
+        </div>
+      </div>
+      <div class="rec-list">
+        <div class="rec-list-head" id="rec-list-head">Clips del día</div>
+        <div id="rec-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="settings-card">
+      <h2>Grabador (NVR / DVR)</h2>
+      <p class="sub">
+        Dirección, usuario y contraseña del grabador. Antes de guardar se
+        comprueba la conexión. La contraseña no se muestra ni vuelve al
+        navegador; se guarda cifrada en este equipo.
+      </p>
+      <form id="set-nvr-form" autocomplete="off">
+        <div class="form-grid">
+          <label class="field">IP o nombre
+            <input id="set-host" name="host" type="text" spellcheck="false"
+                   autocapitalize="none" placeholder="192.168.1.64" required>
+          </label>
+          <label class="field">Puerto HTTP
+            <input id="set-port" name="port" type="number" min="1" max="65535"
+                   step="1" placeholder="80" required>
+          </label>
+          <label class="field">Usuario
+            <input id="set-user" name="user" type="text" spellcheck="false"
+                   autocapitalize="none" placeholder="admin" required>
+          </label>
+          <label class="field">Contraseña
+            <input id="set-pass" name="password" type="password"
+                   autocomplete="new-password"
+                   placeholder="Déjala vacía para conservar la actual">
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="primary" id="set-nvr-save">Probar conexión y guardar</button>
+          <span class="status" id="set-nvr-status"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="settings-card">
+      <h2 id="set-auto-title">Inicio automático</h2>
+      <p class="sub" id="set-auto-detail">—</p>
+      <label class="toggle">
+        <input type="checkbox" id="set-autostart">
+        <span id="set-autostart-label">Iniciar al abrir sesión</span>
+      </label>
+      <div class="form-actions">
+        <span class="status" id="set-auto-status"></span>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h2>Contraseña del panel</h2>
+      <p class="sub">
+        Protege la entrada a este panel. Mínimo <span id="set-panel-min">8</span>
+        caracteres; al cambiarla se cierran las sesiones abiertas en otros
+        navegadores.
+      </p>
+      <form id="set-panel-form" autocomplete="off">
+        <div class="form-grid">
+          <label class="field">Contraseña actual
+            <input id="set-panel-current" type="password"
+                   autocomplete="current-password" required>
+          </label>
+          <label class="field">Contraseña nueva
+            <input id="set-panel-new" type="password"
+                   autocomplete="new-password" required>
+          </label>
+          <label class="field">Repetir nueva
+            <input id="set-panel-new2" type="password"
+                   autocomplete="new-password" required>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="primary" id="set-panel-save">Cambiar contraseña del panel</button>
+          <span class="status" id="set-panel-status"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="settings-card">
+      <h2>Acceso y almacenamiento</h2>
+      <dl class="kv">
+        <dt>Panel</dt><dd id="set-net">—</dd>
+        <dt>Contraseña del NVR</dt><dd id="set-storage">—</dd>
+        <dt>Plataforma</dt><dd id="set-platform">—</dd>
+      </dl>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+
+  <!-- Los visores viven dentro de <main>: si el muro está en pantalla
+       completa nativa (solo se pinta ese elemento y sus hijos), abrir una
+       cámara tiene que seguir viéndose por encima del muro. -->
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box" id="modal-box">
+      <div class="modal-head">
+        <span class="title" id="modal-title">Cámara</span>
+        <span class="spacer"></span>
+        <span class="live-tag">LIVE</span>
+        <button id="modal-fs" title="Solo esta cámara, a pantalla completa (F)">⛶</button>
+        <button id="modal-close" title="Cerrar (Esc)">✕</button>
+      </div>
+      <video id="modal-video" muted autoplay playsinline controls></video>
+      <div class="modal-foot">
+        <span id="modal-info"></span>
+        <span class="spacer"></span>
+        <button id="modal-snap" title="Guardar una foto de esta cámara">📷 Foto</button>
+        <span>Stream principal · MSE</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="save" hidden>
+    <div class="modal-box save-box">
+      <div class="modal-head">
+        <span class="title">⤓ Guardar grabación en MP4</span>
+        <span class="spacer"></span>
+        <button id="save-close" title="Cerrar (Esc)">✕</button>
+      </div>
+      <div class="save-body">
+        <div class="save-row">
+          <label>Canal
+            <select id="save-channel"></select>
+          </label>
+          <label>Día
+            <input type="date" id="save-date">
+          </label>
+        </div>
+        <div class="save-row">
+          <label>Desde
+            <input type="time" id="save-start" step="1">
+          </label>
+          <label>Hasta
+            <input type="time" id="save-end" step="1">
+          </label>
+        </div>
+        <div class="save-clips" id="save-clips">Indica el intervalo que quieres guardar.</div>
+        <div class="save-name" id="save-name"></div>
+        <div class="save-hint">
+          Se descarga un MP4 (H.264, sin sonido) recortado al intervalo indicado:
+          empieza en el fotograma clave más cercano al inicio. El archivo se genera
+          mientras se descarga y puede tardar según el tamaño.
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="save-status" id="save-status"></span>
+        <span class="spacer"></span>
+        <button id="save-cancel">Cancelar</button>
+        <button id="save-go" class="primary">Guardar MP4</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="wall-edit" hidden>
+    <div class="modal-box wall-edit-box">
+      <div class="modal-head">
+        <span class="title">✎ Personalizar muro</span>
+        <span class="spacer"></span>
+        <button id="wall-edit-close" title="Cerrar (Esc)">✕</button>
+      </div>
+      <div class="wall-edit-body">
+        <div class="wall-edit-row">
+          <label>Filas
+            <select id="wall-edit-rows">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+          <label>Columnas
+            <select id="wall-edit-cols">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+          <span class="hint" id="wall-edit-hint">
+            Arrastra una cámara a una casilla, o pulsa una cámara y luego una casilla.
+            Arrastra una casilla ocupada a otra para intercambiarlas.
+          </span>
+        </div>
+        <div class="wall-edit-layout">
+          <div class="wall-preview" id="wall-edit-grid"></div>
+          <div class="wall-palette">
+            <div class="wall-pal-sub">Cámaras</div>
+            <div class="wall-cams" id="wall-edit-cams"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="hint" id="wall-edit-status"></span>
+        <span class="spacer"></span>
+        <button id="wall-edit-cancel">Cancelar</button>
+        <button id="wall-edit-apply" class="primary">Aplicar al muro</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer id="foot"></footer>
+
+<script>
+"use strict";
+
+let state = null;          // último estado del servidor
+let timer = null;
+let busy = false;
+
+/* ---------- vídeo en vivo (MSE sobre go2rtc) ---------- */
+
+let live = null;                 // { enabled, port, base, version }
+const players = new Map();       // id -> reproductor de la rejilla
+let modal = null;                // { id, channel, player }
+
+// Pestañas dentro de la misma página: rejilla de cámaras, muro, grabaciones
+// o configuración.
+const startPath = location.pathname.replace(/\/+$/, "");
+const startWall = startPath === "/wall";
+const startSettings = startPath === "/settings";
+const storedView = localStorage.getItem("ivms.view");
+let view = startSettings
+  ? "settings"
+  : startWall
+    ? "wall"
+    : (storedView === "wall" || storedView === "rec" || storedView === "settings"
+        ? storedView : "grid");
+let wallSignature = "";
+
+// Diseños del muro, de 1 a 10 cámaras, como el selector de iVMS-4200.
+// `areas` es la rejilla de nombres; `main` marca las cámaras grandes, que
+// usan el stream principal. Las demás usan el substream.
+const WALL_LAYOUTS = [
+  {
+    id: "10", label: "2 grandes + 8 pequeñas",
+    cols: "repeat(4, minmax(0, 1fr))", rows: "2fr 1fr 1fr",
+    areas: ["a a b b", "c d e f", "g h i j"], main: "ab",
+  },
+  {
+    id: "9", label: "3 × 3",
+    cols: "repeat(3, minmax(0, 1fr))", rows: "repeat(3, minmax(0, 1fr))",
+    areas: ["a b c", "d e f", "g h i"], main: "",
+  },
+  {
+    id: "8", label: "1 grande + 7 pequeñas",
+    cols: "repeat(4, minmax(0, 1fr))", rows: "repeat(4, minmax(0, 1fr))",
+    areas: ["a a a b", "a a a c", "a a a d", "e f g h"], main: "a",
+  },
+  {
+    id: "6", label: "1 grande + 5 pequeñas",
+    cols: "repeat(3, minmax(0, 1fr))", rows: "repeat(3, minmax(0, 1fr))",
+    areas: ["a a b", "a a c", "d e f"], main: "a",
+  },
+  {
+    id: "4", label: "2 × 2",
+    cols: "repeat(2, minmax(0, 1fr))", rows: "repeat(2, minmax(0, 1fr))",
+    areas: ["a b", "c d"], main: "abcd",
+  },
+  {
+    id: "2h", label: "2 cámaras lado a lado",
+    cols: "repeat(2, minmax(0, 1fr))", rows: "1fr",
+    areas: ["a b"], main: "ab",
+  },
+  {
+    id: "2v", label: "2 cámaras apiladas",
+    cols: "1fr", rows: "repeat(2, minmax(0, 1fr))",
+    areas: ["a", "b"], main: "ab",
+  },
+  {
+    id: "1", label: "una cámara a pantalla completa",
+    cols: "1fr", rows: "1fr",
+    areas: ["a"], main: "a",
+  },
+];
+
+// Grilla personalizable: filas × columnas (1–4 cada una) y una cámara por
+// casilla. Se guarda solo en este navegador, como el resto del muro.
+const WALL_CUSTOM_MAX = 4;
+
+function normalizeWallCustom(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rows = Number(raw.rows);
+  const cols = Number(raw.cols);
+  if (!Number.isInteger(rows) || !Number.isInteger(cols)) return null;
+  if (rows < 1 || rows > WALL_CUSTOM_MAX || cols < 1 || cols > WALL_CUSTOM_MAX)
+    return null;
+  const cap = rows * cols;
+  const src = Array.isArray(raw.cells) ? raw.cells : [];
+  const cells = [];
+  const seen = new Set();
+  for (let i = 0; i < cap; i++) {
+    let id = src[i] == null ? "" : String(src[i]);
+    if (id && seen.has(id)) id = "";
+    if (id) seen.add(id);
+    cells.push(id);
+  }
+  return { rows, cols, cells };
+}
+
+function readWallCustom() {
+  try {
+    return normalizeWallCustom(JSON.parse(localStorage.getItem("ivms.wallCustom") || "null"));
+  } catch { return null; }
+}
+
+function saveWallCustom(c) {
+  wallCustom = c;
+  try { localStorage.setItem("ivms.wallCustom", JSON.stringify(c)); } catch {}
+}
+
+function customLayout(c) {
+  const rows = c ? c.rows : 2;
+  const cols = c ? c.cols : 2;
+  const names = "abcdefghijklmnop".slice(0, rows * cols).split("");
+  const areas = [];
+  for (let r = 0; r < rows; r++)
+    areas.push(names.slice(r * cols, (r + 1) * cols).join(" "));
+  return {
+    id: "custom", label: "A medida", custom: true,
+    cols: "repeat(" + cols + ", minmax(0, 1fr))",
+    rows: "repeat(" + rows + ", minmax(0, 1fr))",
+    areas,
+    // En grillas de hasta 4 casillas se usa el stream principal; en las
+    // grandes, el substream, igual que en los diseños predefinidos.
+    main: rows * cols <= 4 ? names.join("") : "",
+  };
+}
+
+function defaultWallCustom(visible) {
+  const n = visible.length;
+  let rows = 2, cols = 2;
+  if (n <= 1) { rows = 1; cols = 1; }
+  else if (n <= 2) { rows = 1; cols = 2; }
+  else if (n <= 4) { rows = 2; cols = 2; }
+  else if (n <= 6) { rows = 2; cols = 3; }
+  else if (n <= 9) { rows = 3; cols = 3; }
+  else { rows = Math.min(WALL_CUSTOM_MAX, Math.ceil(n / 4)); cols = 4; }
+  rows = Math.max(1, Math.min(WALL_CUSTOM_MAX, rows));
+  cols = Math.max(1, Math.min(WALL_CUSTOM_MAX, cols));
+  const cap = rows * cols;
+  const order = wallOrderFor(visible);
+  const cells = new Array(cap).fill("");
+  for (let i = 0; i < Math.min(cap, order.length); i++) cells[i] = String(order[i]);
+  return { rows, cols, cells };
+}
+
+// Nombres de las casillas del diseño, en orden de lectura.
+function wallSlots(lay) {
+  const out = [];
+  for (const row of lay.areas)
+    for (const name of row.split(" "))
+      if (name && out.indexOf(name) < 0) out.push(name);
+  return out;
+}
+
+function layoutById(id) {
+  if (id === "custom") return customLayout(wallCustom);
+  return WALL_LAYOUTS.find(l => l.id === id) || WALL_LAYOUTS[0];
+}
+
+let wallCustom = readWallCustom();
+let wallLayout = localStorage.getItem("ivms.wallLayout") || "10";
+if (wallLayout === "custom") {
+  if (!wallCustom) wallLayout = "10";
+} else if (!WALL_LAYOUTS.some(l => l.id === wallLayout)) {
+  wallLayout = "10";
+}
+let wallPage = 0;
+let wallPages = 1;
+let wallShown = [];                // canales visibles del último rebuild
+let wallOrder = readWallOrder();   // orden de las cámaras en el muro
+
+function readWallOrder() {
+  try {
+    const a = JSON.parse(localStorage.getItem("ivms.wallOrder") || "[]");
+    return Array.isArray(a) ? a.map(String) : [];
+  } catch { return []; }
+}
+
+// Códecs de vídeo que el navegador puede decodificar por MSE; go2rtc elige
+// uno. Solo vídeo: las cámaras de este NVR no tienen audio y pedir el PCMU
+// por FLAC hacía que Chromium descartara los fragmentos (la grande en negro).
+const CODECS = [
+  "avc1.42E01E", "avc1.4D401E", "avc1.4D401F", "avc1.64001E",
+  "avc1.64001F", "avc1.640029", "avc1.64002A", "avc1.640033",
+  "hvc1.1.6.L153.B0",
+];
+
+function supportedCodecs() {
+  const M = window.ManagedMediaSource || window.MediaSource;
+  if (!M) return "";
+  return CODECS.filter(c => {
+    try { return M.isTypeSupported('video/mp4; codecs="' + c + '"'); }
+    catch { return false; }
+  }).join();
+}
+
+function liveKey() {
+  if (!live || !live.enabled) return "off";
+  return "on:" + live.port + live.base;
+}
+
+function wsUrl(name) {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const host = location.hostname || "127.0.0.1";
+  return proto + "//" + host + ":" + live.port + live.base +
+         "/api/ws?src=" + encodeURIComponent(name);
+}
+
+function createPlayer(video, name, handlers, opts) {
+  const o = opts || {};
+  const p = {
+    video, name, handlers: handlers || {},
+    ws: null, ms: null, sb: null, objUrl: null,
+    queue: [], bytes: 0, failures: 0, retry: null,
+    stopped: false, managed: false,
+    liveMode: o.live !== false,
+    autoRetry: o.retry !== false,
+  };
+  // Solo se muestra el vídeo cuando hay fotogramas reales; hasta entonces
+  // queda debajo la miniatura JPEG.
+  p.onFrame = () => {
+    if (p.stopped || !p.video.videoWidth) return;
+    if (p.handlers.onPlaying) p.handlers.onPlaying();
+  };
+  video.addEventListener("playing", p.onFrame);
+  video.addEventListener("loadeddata", p.onFrame);
+  p.url = wsUrl(name);
+  connectPlayer(p);
+  return p;
+}
+
+function connectPlayer(p) {
+  if (p.stopped || !live || !live.enabled) return;
+  cleanupSocket(p);
+
+  const ws = new WebSocket(p.url);
+  ws.binaryType = "arraybuffer";
+  p.ws = ws;
+
+  ws.onopen = () => {
+    p.failures = 0;
+    if (p.stopped) return;
+    const ms = newMediaSource(p);
+    if (!ms) return;
+    p.ms = ms;
+    ms.addEventListener("sourceopen", () => {
+      if (p.objUrl) { URL.revokeObjectURL(p.objUrl); p.objUrl = null; }
+      if (p.stopped || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "mse", value: supportedCodecs() }));
+      p.video.play().catch(() => {});
+    }, { once: true });
+  };
+
+  ws.onmessage = ev => onWsMessage(p, ev);
+
+  ws.onclose = () => {
+    cleanupMse(p);
+    if (p.stopped) return;
+    if (!p.autoRetry) {
+      if (p.handlers.onEnd) p.handlers.onEnd();
+      return;
+    }
+    if (p.handlers.onError) p.handlers.onError();
+    p.failures++;
+    const delay = Math.min(1000 * p.failures, 8000);
+    p.retry = setTimeout(() => { p.retry = null; connectPlayer(p); }, delay);
+  };
+
+  ws.onerror = () => {};
+}
+
+function newMediaSource(p) {
+  const video = p.video;
+  // Safari 17+ usa ManagedMediaSource.
+  if ("ManagedMediaSource" in window) {
+    const ms = new window.ManagedMediaSource();
+    p.managed = true;
+    video.disableRemotePlayback = true;
+    video.srcObject = ms;
+    return ms;
+  }
+  if (!("MediaSource" in window)) return null;
+  const ms = new MediaSource();
+  const url = URL.createObjectURL(ms);
+  p.objUrl = url;
+  video.src = url;
+  video.srcObject = null;
+  return ms;
+}
+
+function onWsMessage(p, ev) {
+  if (typeof ev.data === "string") {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === "mse" && msg.value) {
+      if (!p.ms || p.ms.readyState !== "open" || p.sb) return;
+      try {
+        const sb = p.ms.addSourceBuffer(msg.value);
+        sb.mode = "segments";
+        p.sb = sb;
+        sb.addEventListener("updateend", () => {
+          if (p.liveMode) updateLiveEdge(p);
+          else trimPlayback(p);
+          pump(p);
+        });
+        sb.addEventListener("error", () => {
+          if (p.handlers.onError) p.handlers.onError();
+        });
+        pump(p);
+      } catch (e) {
+        if (p.handlers.onError) p.handlers.onError();
+      }
+      return;
+    }
+    if (msg.type === "error") {
+      console.warn("[go2rtc] " + p.name + ": " + msg.value);
+      if (p.handlers.onError) p.handlers.onError();
+    }
+    return;
+  }
+
+  const data = ev.data;
+  if (!data || !data.byteLength) return;
+  p.queue.push(data);
+  p.bytes += data.byteLength;
+  if (p.bytes > 12 * 1024 * 1024) {
+    // Se ha quedado atrás: se descarta y se reconecta.
+    p.queue = [];
+    p.bytes = 0;
+    if (p.ws) { try { p.ws.close(); } catch {} }
+    return;
+  }
+  pump(p);
+}
+
+function pump(p) {
+  const sb = p.sb;
+  if (!sb || p.stopped || !p.ms || p.ms.readyState !== "open") return;
+  if (sb.updating || !p.queue.length) return;
+
+  const data = p.queue.shift();
+  p.bytes -= data.byteLength;
+  try {
+    sb.appendBuffer(data);
+  } catch (e) {
+    if (e && e.name === "QuotaExceededError") {
+      const b = sb.buffered;
+      const cutoff = p.video.currentTime - 10;
+      if (b.length && cutoff > b.start(0)) {
+        p.queue.unshift(data);
+        p.bytes += data.byteLength;
+        try { sb.remove(0, cutoff); } catch {}
+        return;
+      }
+    }
+    p.queue = [];
+    p.bytes = 0;
+    if (p.handlers.onError) p.handlers.onError();
+  }
+}
+
+function updateLiveEdge(p) {
+  const sb = p.sb, v = p.video;
+  if (!sb || !p.ms || p.ms.readyState !== "open") return;
+  const b = sb.buffered;
+  if (!b.length) return;
+
+  const start = b.start(0);
+  const end = b.end(b.length - 1);
+
+  // Mantiene ~30 s de buffer y recorta lo antiguo.
+  const cutoff = Math.max(end - 30, Math.min(end, v.currentTime) - 10);
+  if (cutoff > start + 5) {
+    try { sb.remove(start, cutoff); } catch {}
+    return;
+  }
+
+  try { p.ms.setLiveSeekableRange(start, end); } catch {}
+  if (v.paused) v.play().catch(() => {});
+  if (end - v.currentTime > 3.5) {
+    try { v.currentTime = Math.max(start, end - 1); } catch {}
+  }
+}
+
+// Reproducción de grabación: el flujo llega a velocidad real, así que el
+// búfer crece sin parar. Se recorta lo que ya quedó 45 s atrás, sin tocar la
+// posición de reproducción.
+function trimPlayback(p) {
+  const sb = p.sb, v = p.video;
+  if (!sb || !p.ms || p.ms.readyState !== "open") return;
+  const b = sb.buffered;
+  if (!b.length) return;
+  const start = b.start(0);
+  const cutoff = v.currentTime - 45;
+  if (cutoff > start + 10) {
+    try { sb.remove(start, cutoff); } catch {}
+  }
+}
+
+function cleanupMse(p) {
+  if (p.sb) { try { p.sb.abort(); } catch {} p.sb = null; }
+  if (p.ms) {
+    if (p.ms.readyState === "open") { try { p.ms.endOfStream(); } catch {} }
+    p.ms = null;
+  }
+  if (p.objUrl) { URL.revokeObjectURL(p.objUrl); p.objUrl = null; }
+  p.queue = [];
+  p.bytes = 0;
+}
+
+function cleanupSocket(p) {
+  if (p.retry) { clearTimeout(p.retry); p.retry = null; }
+  if (p.ws) {
+    const ws = p.ws;
+    p.ws = null;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try { ws.close(); } catch {}
+  }
+}
+
+function stopPlayer(p) {
+  if (!p) return;
+  p.stopped = true;
+  cleanupSocket(p);
+  cleanupMse(p);
+  if (p.onFrame) {
+    p.video.removeEventListener("playing", p.onFrame);
+    p.video.removeEventListener("loadeddata", p.onFrame);
+    p.onFrame = null;
+  }
+  try { p.video.pause(); } catch {}
+  try { p.video.srcObject = null; } catch {}
+  try { p.video.removeAttribute("src"); p.video.load(); } catch {}
+  if (p.handlers.onError) p.handlers.onError();
+}
+
+function stopAllPlayers() {
+  for (const p of players.values()) stopPlayer(p);
+  players.clear();
+}
+
+function startGridPlayer(c, video, thumb, main) {
+  if (!live || !live.enabled) return;
+  // La rejilla usa el substream; la vista grande, el principal.
+  const p = createPlayer(video, "cam" + c.id + (main ? "h" : ""), {
+    onPlaying: () => thumb.classList.add("playing"),
+    onError: () => thumb.classList.remove("playing"),
+  });
+  p.channel = c;
+  p.thumb = thumb;
+  players.set(c.id, p);
+}
+
+function openModal(c) {
+  if (!live || !live.enabled) {
+    toast("Vídeo en vivo no disponible", true);
+    return;
+  }
+  // Libera el substream de la rejilla mientras dura la vista grande.
+  const grid = players.get(c.id);
+  if (grid) { stopPlayer(grid); players.delete(c.id); }
+  // Si el muro está en pantalla completa, el visor debe quedar dentro del
+  // elemento en pantalla completa o el navegador no lo pintaría.
+  placeOverlay($("modal"));
+
+  $("modal-title").textContent = "CH " + c.id + " · " + (c.name || "Cámara");
+  const info = [];
+  if (c.ip) info.push(c.ip);
+  if (c.resolution) info.push(c.resolution);
+  if (c.streamId) info.push("stream " + c.streamId);
+  $("modal-info").textContent = info.join(" · ");
+  $("modal").hidden = false;
+  $("modal-box").classList.remove("playing");
+
+  const video = $("modal-video");
+  video.muted = true;
+  const player = createPlayer(video, "cam" + c.id + "h", {
+    onPlaying: () => $("modal-box").classList.add("playing"),
+    onError: () => $("modal-box").classList.remove("playing"),
+  });
+  modal = { id: c.id, channel: c, player };
+  video.play().catch(() => {});
+}
+
+function closeModal(restartGrid) {
+  if (!modal) return;
+  const { id, channel, player } = modal;
+  modal = null;
+  if (fsElement() === $("modal-box")) exitNativeFullscreen();
+  $("modal-box").classList.remove("pseudo-fs");
+  updateFullscreenButtons();
+  stopPlayer(player);
+  $("modal").hidden = true;
+  $("modal-box").classList.remove("playing");
+
+  if (restartGrid === false) return;
+  if (!live || !live.enabled) return;
+  // Vuelve a arrancar la miniatura en vivo de esa cámara. Solo vale la
+  // casilla de la vista activa: #grid (Cámaras) sigue en el DOM oculto y sus
+  // tiles también tienen data-id, así que buscarlos en todo el documento
+  // reanudaba el vídeo en la vista oculta y el muro se quedaba congelado.
+  const root = view === "wall" ? $("wall") : $("grid");
+  let tile = null;
+  for (const t of root.querySelectorAll(".tile")) {
+    if (t.dataset.id === String(id)) { tile = t; break; }
+  }
+  const video = tile && tile.querySelector("video.live");
+  if (video)
+    startGridPlayer(channel, video, tile.querySelector(".thumb"), tile.classList.contains("main"));
+}
+
+/* ---------- pantalla completa: solo las cámaras ---------- */
+
+function fsElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function isFs(el) {
+  return !!el && (fsElement() === el || el.classList.contains("pseudo-fs"));
+}
+
+// En pantalla completa nativa el navegador solo pinta el elemento en
+// pantalla completa y sus descendientes. Los diálogos y avisos se montan
+// dentro de él (o vuelven a <main>) para no quedar ocultos.
+function placeOverlay(el) {
+  const host = fsElement() || document.querySelector("main") || document.body;
+  if (el && el.parentElement !== host) host.appendChild(el);
+}
+
+function exitNativeFullscreen() {
+  try {
+    const f = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!f) return;
+    const p = f.call(document);
+    if (p && p.catch) p.catch(() => {});
+  } catch {}
+  updateFullscreenButtons();
+}
+
+function exitFullscreenMode() {
+  if (fsElement()) exitNativeFullscreen();
+  for (const x of document.querySelectorAll(".pseudo-fs"))
+    x.classList.remove("pseudo-fs");
+  updateFullscreenButtons();
+}
+
+async function toggleFullscreen(el) {
+  if (!el) return;
+  // Si el propio elemento ya está en pantalla completa, se sale de él.
+  // Si lo que está en pantalla completa es otro (p. ej. el muro y encima
+  // el visor de una cámara), se pide pantalla completa para el nuevo.
+  if (fsElement() === el) {
+    exitNativeFullscreen();
+    return;
+  }
+  if (el.classList.contains("pseudo-fs")) {
+    el.classList.remove("pseudo-fs");
+    updateFullscreenButtons();
+    return;
+  }
+
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) {
+    try {
+      const p = req.call(el);
+      if (p && p.catch) await p;
+      updateFullscreenButtons();
+      return;
+    } catch {}
+  }
+  // Sin API de pantalla completa (o bloqueada por el navegador): modo
+  // reducido con CSS, solo el contenido elegido a toda la ventana.
+  el.classList.add("pseudo-fs");
+  updateFullscreenButtons();
+  toast("Pantalla completa no disponible: vista reducida activada");
+}
+
+function updateFullscreenButtons() {
+  const mainEl = document.querySelector("main");
+  const liveActive = isFs(mainEl);
+  for (const id of ["btn-fs", "wall-fs"]) {
+    const b = $(id);
+    if (!b) continue;
+    b.textContent = liveActive ? "✕ Salir pantalla completa" : "⛶ Pantalla completa";
+    b.classList.toggle("active", liveActive);
+  }
+
+  const recPlayer = document.querySelector(".rec-player");
+  const rb = $("rec-fs");
+  if (rb) {
+    const on = isFs(recPlayer);
+    rb.textContent = on ? "✕" : "⛶";
+    rb.title = on ? "Salir de pantalla completa (Esc)" : "Solo el vídeo, a pantalla completa (F)";
+    rb.classList.toggle("active", on);
+  }
+
+  const mb = $("modal-fs");
+  if (mb) {
+    const on = isFs($("modal-box"));
+    mb.textContent = on ? "✕" : "⛶";
+    mb.title = on ? "Salir de pantalla completa (Esc)" : "Solo esta cámara, a pantalla completa (F)";
+    mb.classList.toggle("active", on);
+  }
+}
+
+document.addEventListener("fullscreenchange", updateFullscreenButtons);
+document.addEventListener("webkitfullscreenchange", updateFullscreenButtons);
+
+// Tecla F: pantalla completa de las cámaras (o del vídeo que se esté viendo).
+// Esc sale primero del modo reducido; en pantalla completa nativa lo hace el
+// propio navegador.
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!e.key || e.key.toLowerCase() !== "f") return;
+  const t = e.target;
+  if (t) {
+    const tag = t.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || t.isContentEditable) return;
+  }
+  if (!$("save").hidden) return;
+  if (!$("wall-edit").hidden) return;
+  if (view === "settings") return;
+  if (modal) toggleFullscreen($("modal-box"));
+  else if (view === "rec") toggleFullscreen(document.querySelector(".rec-player"));
+  else toggleFullscreen(document.querySelector("main"));
+});
+
+const $ = id => document.getElementById(id);
+
+function toast(msg, err) {
+  const t = $("toast");
+  placeOverlay(t);
+  t.textContent = msg;
+  t.className = "show" + (err ? " err" : "");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => (t.className = ""), 2600);
+}
+
+/* ---------- datos ---------- */
+
+async function load() {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (r.status === 401) {
+      location.replace("/login");
+      return;
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state = await r.json();
+    render();
+  } catch (e) {
+    $("conn").className = "dot off";
+    $("d-name").textContent = "sin conexión";
+    toast("No se pudo leer el estado: " + e.message, true);
+  } finally {
+    busy = false;
+  }
+}
+
+async function saveConfig() {
+  try {
+    const r = await fetch("/api/config", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "ivms-web",
+      },
+      body: JSON.stringify({
+        hidden: state.hidden,
+        autoHide: state.autoHide,
+        order: state.order || [],
+      }),
+    });
+  } catch (e) {
+    toast("No se pudo guardar: " + e.message, true);
+  }
+}
+
+/* ---------- acciones ---------- */
+
+function isHidden(c) {
+  return (state.hidden || []).includes(c.id);
+}
+
+function toggleHide(c) {
+  const h = state.hidden || (state.hidden = []);
+  const i = h.indexOf(c.id);
+  if (i >= 0) h.splice(i, 1); else h.push(c.id);
+  saveConfig();
+  render();
+}
+
+function hideNoVideo() {
+  state.autoHide = true;
+  state.hidden = (state.channels || []).filter(c => !c.hasVideo).map(c => c.id);
+  saveConfig();
+  render();
+  toast(state.hidden.length + " cámara(s) oculta(s) por no tener vídeo");
+}
+
+function showAll() {
+  if (!state) return;
+  state.autoHide = false;
+  state.hidden = [];
+  saveConfig();
+  render();
+}
+
+function recoverHidden() {
+  if (!state) return;
+  // Recupera las que ocultaste a mano; si el auto-ocultado de "sin vídeo"
+  // está activo, esas siguen ocultas.
+  state.hidden = state.autoHide
+    ? (state.channels || []).filter(c => !c.hasVideo).map(c => c.id)
+    : [];
+  saveConfig();
+  render();
+  toast(state.hidden.length ? "Ocultas solo las cámaras sin vídeo" : "Mostradas todas las cámaras");
+}
+
+/* ---------- instantánea (foto) ---------- */
+
+function stamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
+    p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function tileVideo(id) {
+  const tile = document.querySelector('.tile[data-id="' + CSS.escape(id) + '"]');
+  return tile ? tile.querySelector("video.live") : null;
+}
+
+async function snapshot(c) {
+  const base = "CH" + c.id + "_" + stamp();
+
+  // 1) JPEG del propio NVR: máxima calidad y no depende del vídeo MSE.
+  if (c.streamId && c.kind !== "ip") {
+    try {
+      const r = await fetch("/api/snapshot?id=" + c.streamId + "&t=" + Date.now());
+      if (r.ok) {
+        const blob = await r.blob();
+        if (blob.size > 1000) {
+          download(blob, base + ".jpg");
+          toast("Foto guardada: " + base + ".jpg");
+          return;
+        }
+      }
+    } catch {}
+  }
+
+  // 2) Fotograma del vídeo en vivo (también para cámaras IP).
+  const video = (modal && modal.channel.id === c.id)
+    ? $("modal-video")
+    : tileVideo(c.id);
+  if (video && video.videoWidth) {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+    if (blob) {
+      download(blob, base + ".png");
+      toast("Foto guardada: " + base + ".png");
+      return;
+    }
+  }
+
+  // 3) Último recurso: la miniatura ya descargada.
+  const tile = document.querySelector('.tile[data-id="' + CSS.escape(c.id) + '"]');
+  const img = tile && tile.querySelector("img.snap");
+  if (img && img.naturalWidth) {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+    if (blob) {
+      download(blob, base + ".png");
+      toast("Foto guardada (miniatura)");
+      return;
+    }
+  }
+
+  toast("No se pudo capturar la imagen", true);
+}
+
+async function copyUrl(c) {
+  try {
+    await navigator.clipboard.writeText(c.rtsp || "");
+    toast("URL copiada: " + c.rtsp);
+  } catch {
+    toast(c.rtsp || "sin URL", true);
+  }
+}
+
+/* ---------- grabaciones ---------- */
+
+const REC = {
+  channel: "",
+  date: "",
+  clips: [],
+  track: null,
+  current: null,     // { index, clip, startSec, endSec, name, player, ended, speed }
+  loading: false,
+  pending: true,
+  viewStart: 0,      // segundo del día donde empieza la ventana visible
+  viewSpan: 86400,   // segundos visibles: de 24 h hasta 1 min
+  speed: 1,          // 1, 2, 4 u 8 (el NVR acelera de verdad)
+  follow: false,     // la ventana sigue al cursor durante la reproducción
+};
+
+try {
+  const saved = Number(localStorage.getItem("ivms.recSpeed"));
+  if ([1, 2, 4, 8].includes(saved)) REC.speed = saved;
+} catch {}
+
+function pad2(n) { return String(n).padStart(2, "0"); }
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+
+function hms(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return pad2(Math.floor(sec / 3600)) + ":" + pad2(Math.floor(sec % 3600 / 60)) +
+    ":" + pad2(sec % 60);
+}
+
+function hm(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return pad2(Math.floor(sec / 3600)) + ":" + pad2(Math.floor(sec % 3600 / 60));
+}
+
+function humanDur(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  if (h) return h + " h " + m + " min";
+  if (m) return m + " min";
+  return sec + " s";
+}
+
+// Hora del NVR para un segundo del día (sin convertir zona horaria).
+function isoAt(date, sec) {
+  sec = Math.max(0, Math.min(86399, Math.floor(sec)));
+  return date + "T" + hms(sec) + "Z";
+}
+
+async function recPost(url, payload) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "ivms-web",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (r.status === 401) {
+    location.replace("/login");
+    throw new Error("sesión caducada");
+  }
+  return r;
+}
+
+function updateRecChannels() {
+  const sel = $("rec-channel");
+  if (!sel || !state) return;
+  const chans = state.channels || [];
+  const sig = chans.map(c => c.id + "|" + (c.name || "") + "|" + (c.hasVideo ? 1 : 0)).join("~");
+
+  if (sel.dataset.sig !== sig) {
+    const keep = sel.value || localStorage.getItem("ivms.recChannel") || "";
+    sel.dataset.sig = sig;
+    sel.innerHTML = "";
+    for (const c of chans) {
+      const o = document.createElement("option");
+      o.value = String(c.id);
+      o.textContent = "CH " + c.id + " · " + (c.name || "(sin nombre)") +
+        (c.hasVideo ? "" : " · sin vídeo");
+      sel.appendChild(o);
+    }
+    const ids = chans.map(c => String(c.id));
+    const preferred = ids.includes(keep) ? keep : (chans.find(c => c.hasVideo) || chans[0] || {}).id;
+    if (preferred != null) sel.value = String(preferred);
+  }
+
+  if (!REC.date) {
+    REC.date = localStorage.getItem("ivms.recDate") || todayStr();
+    $("rec-date").value = REC.date;
+  }
+  if (sel.value) REC.channel = sel.value;
+}
+
+async function loadRecordings() {
+  if (!state) return;
+  updateRecChannels();
+
+  const channel = $("rec-channel").value;
+  const date = $("rec-date").value || REC.date;
+  if (!channel || !date) return;
+
+  if (REC.current) stopPlayback();
+  REC.channel = channel;
+  REC.date = date;
+  REC.loading = true;
+  $("rec-status").textContent = "buscando grabaciones…";
+
+  try {
+    const r = await fetch(
+      "/api/recordings?channel=" + encodeURIComponent(channel) +
+      "&date=" + encodeURIComponent(date),
+      { cache: "no-store" }
+    );
+    if (r.status === 401) { location.replace("/login"); return; }
+    const v = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(v.error || ("HTTP " + r.status));
+
+    REC.clips = Array.isArray(v.clips) ? v.clips : [];
+    REC.track = v.track;
+    renderRec();
+    $("rec-status").textContent = REC.clips.length
+      ? REC.clips.length + " clip(s) · hora del NVR"
+      : "sin grabaciones ese día · hora del NVR";
+  } catch (e) {
+    REC.clips = [];
+    renderRec();
+    $("rec-status").textContent = "error al buscar";
+    toast("Grabaciones: " + e.message, true);
+  } finally {
+    REC.loading = false;
+  }
+
+  try { localStorage.setItem("ivms.recDate", REC.date); } catch {}
+  try { localStorage.setItem("ivms.recChannel", REC.channel); } catch {}
+}
+
+function ensureRecLoaded() {
+  if (!REC.pending) return;
+  REC.pending = false;
+  loadRecordings();
+}
+
+// Ventana visible de la línea de tiempo. La rueda permite pasar de 24 h a
+// 1 min sin perder el punto bajo el cursor.
+const REC_MIN_SPAN = 60;
+const REC_DAY = 86400;
+
+function recWindow() {
+  const span = Math.max(REC_MIN_SPAN, Math.min(REC_DAY, REC.viewSpan || REC_DAY));
+  const start = Math.max(0, Math.min(REC_DAY - span, REC.viewStart || 0));
+  return { start, span, end: start + span };
+}
+
+function setRecWindow(start, span) {
+  span = Math.max(REC_MIN_SPAN, Math.min(REC_DAY, span));
+  REC.viewStart = Math.max(0, Math.min(REC_DAY - span, start));
+  REC.viewSpan = span;
+  renderRecWindow();
+}
+
+function recSpanLabel(span) {
+  if (span >= 3600) {
+    const h = Math.round(span / 360) / 10;
+    return (Number.isInteger(h) ? h : h.toFixed(1)) + " h";
+  }
+  if (span >= 60) {
+    const m = Math.round(span / 6) / 10;
+    return (Number.isInteger(m) ? m : m.toFixed(1)) + " min";
+  }
+  return Math.round(span) + " s";
+}
+
+function recTickLabel(t, step) {
+  if (step < 60) return hms(t);
+  if (step < 3600) return pad2(Math.floor(t / 3600)) + ":" + pad2(Math.floor(t % 3600 / 60));
+  return pad2(Math.floor(t / 3600)) + ":00";
+}
+
+function renderRecTicks() {
+  const ticks = $("rec-ticks");
+  ticks.innerHTML = "";
+  const { start, span, end } = recWindow();
+
+  // Paso adaptativo: entre 4 y 8 marcas, según el ancho disponible.
+  const width = $("rec-timeline").clientWidth || 800;
+  const target = Math.max(4, Math.min(8, Math.floor(width / 80)));
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800,
+    3600, 7200, 10800, 21600, 43200];
+  let step = steps[steps.length - 1];
+  for (const s of steps) {
+    if (span / s <= target) { step = s; break; }
+  }
+
+  const first = Math.ceil(start / step) * step;
+  for (let t = first; t < end; t += step) {
+    const tick = document.createElement("div");
+    tick.className = "rec-tick";
+    tick.style.left = ((t - start) / span * 100) + "%";
+    const s = document.createElement("span");
+    s.textContent = recTickLabel(t, step);
+    tick.appendChild(s);
+    ticks.appendChild(tick);
+  }
+}
+
+function renderRecLane() {
+  const lane = $("rec-lane");
+  lane.innerHTML = "";
+  const { start, span, end } = recWindow();
+  REC.clips.forEach((clip, i) => {
+    const a = Math.max(clip.startSec, start);
+    const b = Math.min(clip.endSec, end);
+    if (b <= a) return;
+    const el = document.createElement("div");
+    el.className = "rec-clip";
+    el.dataset.i = i;
+    el.style.left = ((a - start) / span * 100) + "%";
+    el.style.width = Math.max(0.12, (b - a) / span * 100) + "%";
+    el.title = hms(clip.startSec) + " – " + hms(clip.endSec) +
+      " · " + humanDur(clip.duration);
+    if (REC.current && REC.current.index === i) el.classList.add("on");
+    lane.appendChild(el);
+  });
+}
+
+function renderRecWindow() {
+  const { start, end, span } = recWindow();
+  const format = span >= 3600 ? hm : hms;
+  $("rec-window").textContent =
+    format(start) + "–" + format(Math.min(REC_DAY, end)) + " · " + recSpanLabel(span);
+  renderRecTicks();
+  renderRecLane();
+}
+
+function renderRec() {
+  renderRecWindow();
+
+  $("rec-list-head").textContent = REC.clips.length
+    ? "Clips del día · " + REC.date
+    : "Sin clips";
+
+  const list = $("rec-list");
+  list.innerHTML = "";
+  REC.clips.forEach((clip, i) => {
+    const it = document.createElement("div");
+    it.className = "rec-item" + (REC.current && REC.current.index === i ? " on" : "");
+    it.innerHTML =
+      '<span class="num">' + (i + 1) + "</span>" +
+      '<span class="when">' + hms(clip.startSec) + " – " + hms(clip.endSec) + "</span>" +
+      '<span class="dur">' + humanDur(clip.duration) + "</span>";
+    it.onclick = () => playClip(i);
+    list.appendChild(it);
+  });
+
+  const overlay = $("rec-overlay");
+  if (!REC.clips.length) {
+    overlay.hidden = false;
+    overlay.textContent = "No hay grabaciones para " + (REC.date || "ese día") + ".";
+  } else if (!REC.current) {
+    overlay.hidden = false;
+    overlay.textContent = "Elige un clip de la lista o haz clic en la línea de tiempo.";
+  }
+}
+
+async function playClip(index, startSec) {
+  const clip = REC.clips[index];
+  if (!clip) return;
+  if (!live || !live.enabled) {
+    toast("El vídeo no está disponible", true);
+    return;
+  }
+
+  let from = startSec == null ? clip.startSec : startSec;
+  from = Math.max(clip.startSec, Math.min(clip.endSec - 1, Math.floor(from)));
+  const to = Math.min(86399, clip.endSec);
+
+  // Corta la reproducción anterior antes de registrar la nueva.
+  if (REC.current) stopPlayback();
+
+  $("rec-status").textContent = "preparando reproducción…";
+  try {
+    const r = await recPost("/api/playback", {
+      channel: REC.channel,
+      start: isoAt(REC.date, from),
+      end: isoAt(REC.date, to),
+      speed: REC.speed,
+    });
+    const v = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(v.error || ("HTTP " + r.status));
+
+    const video = $("rec-video");
+    $("rec-overlay").hidden = true;
+    video.hidden = false;
+
+    const player = createPlayer(video, v.name, {
+      onPlaying: () => {
+        applyRecRate();
+        video.play().catch(() => {});
+      },
+      onEnd: () => {
+        $("rec-play").textContent = "▶";
+        $("rec-status").textContent = "fin del clip · hora del NVR";
+      },
+    }, { live: false, retry: false });
+
+    REC.current = {
+      index, clip, startSec: from, endSec: to, name: v.name, player, ended: false,
+      speed: REC.speed,
+    };
+    REC.follow = true;
+    showRecSec(from);
+    applyRecRate();
+    video.play().catch(() => {});
+    $("rec-status").textContent = "reproduciendo · hora del NVR" +
+      (REC.speed > 1 ? " · x" + REC.speed : "");
+    renderRec();
+  } catch (e) {
+    toast("No se pudo reproducir: " + e.message, true);
+    $("rec-status").textContent = "error de reproducción";
+  }
+}
+
+function stopPlayback() {
+  const cur = REC.current;
+  if (!cur) return;
+  REC.current = null;
+  REC.follow = false;
+
+  if (cur.player) stopPlayer(cur.player);
+  if (cur.name) recPost("/api/playback/stop", { name: cur.name }).catch(() => {});
+
+  try { $("rec-video").pause(); } catch {}
+  $("rec-play").textContent = "▶";
+  $("rec-clock").textContent = "—";
+  $("rec-cursor").hidden = true;
+  $("rec-overlay").hidden = false;
+  $("rec-overlay").textContent = "Reproducción detenida.";
+  renderRec();
+}
+
+function playbackPos() {
+  const c = REC.current;
+  if (!c) return null;
+  const v = $("rec-video");
+  const pos = c.startSec + Math.max(0, v.currentTime || 0);
+  return Math.min(c.endSec, pos);
+}
+
+/* ---------- guardar grabación en MP4 (estilo iVMS-4200) ---------- */
+
+const SAVE = { busy: false };
+
+function parseClock(text) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec((text || "").trim());
+  if (!m) return null;
+  const sec = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0);
+  return sec >= 0 && sec <= 86400 ? sec : null;
+}
+
+function clockStr(sec) {
+  sec = Math.max(0, Math.min(86399, Math.round(sec)));
+  return pad2(Math.floor(sec / 3600)) + ":" + pad2(Math.floor((sec % 3600) / 60)) +
+    ":" + pad2(sec % 60);
+}
+
+function compactClock(sec) {
+  return clockStr(sec).replace(/:/g, "");
+}
+
+function saveRange() {
+  return {
+    start: parseClock($("save-start").value),
+    end: parseClock($("save-end").value),
+    date: $("save-date").value,
+    channel: $("save-channel").value,
+  };
+}
+
+function clippedSeconds(clips, start, end) {
+  let total = 0;
+  for (const c of clips) {
+    const a = Math.max(start, c.startSec);
+    const b = Math.min(end, c.endSec);
+    if (b > a) total += b - a;
+  }
+  return total;
+}
+
+function updateSavePreview() {
+  const { start, end, date, channel } = saveRange();
+  const info = $("save-clips");
+  const name = $("save-name");
+  name.textContent = "";
+
+  if (start == null || end == null) {
+    info.textContent = "Indica la hora inicial y final (HH:MM:SS).";
+    return;
+  }
+  if (start >= end) {
+    info.textContent = "La hora final debe ser posterior a la inicial.";
+    return;
+  }
+  if (end - start > 12 * 3600) {
+    info.textContent = "Como máximo se pueden guardar 12 horas de una vez.";
+    return;
+  }
+
+  const day = (date || "").replace(/-/g, "");
+  if (/^\d+$/.test(channel) && day.length === 8) {
+    name.textContent = "CH" + channel + "_" + day + "_" +
+      compactClock(start) + "-" + compactClock(end) + ".mp4";
+  }
+
+  // La duración grabada solo se conoce para el día y canal ya cargados.
+  if (date === REC.date && channel === REC.channel && REC.clips.length) {
+    const recorded = clippedSeconds(REC.clips, start, end);
+    info.innerHTML = "Pedido: <b>" + humanDur(end - start) + "</b> · grabado: <b>" +
+      humanDur(recorded) + "</b>" +
+      (recorded > 0 ? "" : " · sin grabación en ese intervalo");
+  } else {
+    info.innerHTML = "Pedido: <b>" + humanDur(end - start) + "</b>";
+  }
+}
+
+function openSaveDialog() {
+  const list = (state && state.channels ? state.channels : [])
+    .filter(c => c.hasVideo !== false);
+  if (!list.length) {
+    toast("No hay canales con vídeo", true);
+    return;
+  }
+
+  $("save-channel").innerHTML = list
+    .map(c => '<option value="' + esc(c.id) + '">CH ' + esc(c.id) +
+      (c.name ? " · " + esc(c.name) : "") + "</option>")
+    .join("");
+  $("save-channel").value = REC.channel && list.some(c => c.id === REC.channel)
+    ? REC.channel
+    : list[0].id;
+
+  $("save-date").value = REC.date || todayStr();
+
+  // Por defecto: desde la posición actual (o el primer clip) hasta 15 min
+  // después, sin salirse del clip ni del día.
+  let start = 0;
+  let end = 900;
+  const clip = REC.current ? REC.current.clip : REC.clips[0];
+  if (REC.current) start = Math.floor(playbackPos() || REC.current.clip.startSec);
+  else if (clip) start = clip.startSec;
+  if (clip) {
+    end = Math.min(clip.endSec, start + 900);
+    if (end <= start) end = Math.min(clip.endSec, start + 60);
+  }
+  end = Math.max(start + 1, Math.min(86400, end));
+
+  $("save-start").value = clockStr(start);
+  $("save-end").value = clockStr(end);
+  $("save-status").textContent = "";
+  $("save-status").classList.remove("bad");
+  updateSavePreview();
+  placeOverlay($("save"));
+  $("save").hidden = false;
+  $("save-start").focus();
+  $("save-start").select && $("save-start").select();
+}
+
+function closeSaveDialog() {
+  if (SAVE.busy) return;
+  $("save").hidden = true;
+}
+
+async function startSave() {
+  if (SAVE.busy) return;
+  const { start, end, date, channel } = saveRange();
+  const status = $("save-status");
+  const fail = msg => {
+    status.textContent = msg;
+    status.classList.add("bad");
+  };
+
+  if (start == null || end == null) return fail("Indica la hora inicial y final.");
+  if (start >= end) return fail("La hora final debe ser posterior a la inicial.");
+  if (end - start > 12 * 3600) return fail("Como máximo, 12 horas de una vez.");
+  if (!/^\d+$/.test(channel)) return fail("Canal no válido.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Fecha no válida.");
+
+  SAVE.busy = true;
+  $("save-go").disabled = true;
+  status.textContent = "comprobando grabación…";
+  status.classList.remove("bad");
+
+  try {
+    const r = await recPost("/api/download/prepare", { channel, date, start, end });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || "HTTP " + r.status);
+
+    status.textContent = "iniciando descarga…";
+    // `<a download>` no abandona la página si el servidor falla al empezar.
+    const a = document.createElement("a");
+    a.href = "/api/download?token=" + encodeURIComponent(data.token);
+    a.download = data.filename || "grabacion.mp4";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    toast("Guardando " + (data.filename || "grabación") + " · " +
+      humanDur(data.seconds || end - start));
+    setTimeout(() => {
+      SAVE.busy = false;
+      $("save-go").disabled = false;
+      $("save").hidden = true;
+    }, 900);
+    return;
+  } catch (e) {
+    fail(e.message);
+  }
+  SAVE.busy = false;
+  $("save-go").disabled = false;
+}
+
+// El NVR entrega el flujo ya acelerado; el navegador debe consumirlo a la
+// misma velocidad para que el búfer no crezca sin límite.
+function applyRecRate() {
+  const v = $("rec-video");
+  const rate = [1, 2, 4, 8].includes(REC.speed) ? REC.speed : 1;
+  try {
+    v.defaultPlaybackRate = rate;
+    v.playbackRate = rate;
+  } catch {}
+}
+
+function updateSpeedButtons() {
+  for (const b of document.querySelectorAll("#rec-speeds button"))
+    b.classList.toggle("on", Number(b.dataset.speed) === REC.speed);
+}
+
+function setRecSpeed(speed) {
+  if (![1, 2, 4, 8].includes(speed)) return;
+  const prev = REC.speed;
+  REC.speed = speed;
+  try { localStorage.setItem("ivms.recSpeed", String(speed)); } catch {}
+  updateSpeedButtons();
+
+  if (prev !== speed && REC.current) {
+    // Reinicia el flujo desde la posición actual con la nueva velocidad.
+    const pos = playbackPos();
+    playClip(REC.current.index, pos);
+  } else if (prev !== speed) {
+    $("rec-status").textContent =
+      "velocidad x" + speed + " · se aplicará al reproducir";
+  }
+}
+
+function showRecSec(sec) {
+  const w = recWindow();
+  if (sec < w.start || sec > w.end) setRecWindow(sec - w.span / 2, w.span);
+}
+
+function recFollow(pos) {
+  const w = recWindow();
+  if (w.span >= REC_DAY) return;
+  const margin = Math.max(5, Math.min(120, w.span * 0.08));
+  if (pos > w.end - margin) setRecWindow(pos - w.span + margin, w.span);
+  else if (pos < w.start + margin) setRecWindow(pos - margin, w.span);
+}
+
+function nudgePlayback(delta) {
+  const c = REC.current;
+  if (!c) return;
+  const pos = playbackPos() + delta;
+  playClip(c.index, Math.max(c.clip.startSec, Math.min(c.endSec - 2, pos)));
+}
+
+function stepClip(delta) {
+  const from = REC.current ? REC.current.index : -1;
+  const i = from + delta;
+  if (i < 0 || i >= REC.clips.length) {
+    toast("No hay más clips", true);
+    return;
+  }
+  playClip(i);
+}
+
+function shiftRecDate(days) {
+  const base = ($("rec-date").value || todayStr()) + "T12:00:00";
+  const d = new Date(base);
+  d.setDate(d.getDate() + days);
+  $("rec-date").value =
+    d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  stopPlayback();
+  REC.viewStart = 0;
+  REC.viewSpan = REC_DAY;
+  loadRecordings();
+}
+
+// Posición y fin de clip: el flujo de grabación avanza según la velocidad
+// elegida (el NVR entrega 2x/4x/8x reales y el navegador lo consume igual).
+function recTick() {
+  const c = REC.current;
+  if (!c) return;
+  const v = $("rec-video");
+  const pos = playbackPos();
+  if (Math.abs((v.playbackRate || 1) - REC.speed) > 0.01) applyRecRate();
+
+  if (REC.follow) recFollow(pos);
+  const w = recWindow();
+
+  $("rec-clock").textContent = hms(pos) + " / " + hms(c.endSec) +
+    (REC.speed > 1 ? " · x" + REC.speed : "");
+  $("rec-play").textContent = v.paused ? "▶" : "⏸";
+  const inView = pos >= w.start && pos <= w.end;
+  $("rec-cursor").hidden = !inView;
+  if (inView) $("rec-cursor").style.left = ((pos - w.start) / w.span * 100) + "%";
+
+  if (!c.ended && c.endSec - pos <= 1.5) {
+    c.ended = true;
+    $("rec-status").textContent = "fin del clip · hora del NVR";
+  }
+}
+
+/* ---------- pintado ---------- */
+
+function badge(c) {
+  if (!c.enabled) return ["bad", "OFFLINE"];
+  if (c.kind === "ip") {
+    if (c.online === false || (c.status && c.status !== "connect"))
+      return ["bad", "OFFLINE"];
+    return ["ok", "EN LÍNEA"];
+  }
+  if (!c.hasVideo) return ["warn", "SIN VÍDEO"];
+  return ["ok", "EN LÍNEA"];
+}
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let signature = "";
+
+function chSignature(visible) {
+  // Independiente del orden: arrastrar cámaras no debe reconstruir la
+  // rejilla (reconstruir reiniciaría los reproductores MSE).
+  return visible
+    .map(c => [c.id, c.kind, c.hasVideo ? 1 : 0, c.name || "", c.streamId || "", c.subStreamId || "", c.status || ""].join("|"))
+    .sort()
+    .join("~");
+}
+
+function sortedVisible(visible) {
+  const order = state.order || [];
+  const pos = new Map(order.map((id, i) => [String(id), i]));
+  return visible.slice().sort((a, b) => {
+    const ia = pos.has(String(a.id)) ? pos.get(String(a.id)) : Number.MAX_SAFE_INTEGER;
+    const ib = pos.has(String(b.id)) ? pos.get(String(b.id)) : Number.MAX_SAFE_INTEGER;
+    return ia - ib;
+  });
+}
+
+/* ---------- arrastrar y soltar para ordenar ---------- */
+
+let dragId = null;
+let dropEl = null;
+
+function clearDropMark() {
+  if (dropEl) dropEl.classList.remove("drop-target");
+  dropEl = null;
+}
+
+function onDragStart(e) {
+  const tile = e.currentTarget;
+  dragId = tile.dataset.id;
+  tile.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  // Firefox exige datos para iniciar el arrastre.
+  e.dataTransfer.setData("text/plain", dragId);
+}
+
+function onDragOver(e) {
+  if (!dragId) return;
+  const tile = e.currentTarget;
+  if (tile.dataset.id === dragId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  if (dropEl !== tile) {
+    clearDropMark();
+    dropEl = tile;
+    tile.classList.add("drop-target");
+  }
+}
+
+function onDragLeave(e) {
+  if (dropEl === e.currentTarget && !e.currentTarget.contains(e.relatedTarget))
+    clearDropMark();
+}
+
+function onDrop(e) {
+  if (!dragId) return;
+  e.preventDefault();
+  const target = e.currentTarget;
+  const from = dragId;
+  const to = target.dataset.id;
+  const dragged = document.querySelector('.tile[data-id="' + CSS.escape(from) + '"]');
+
+  clearDropMark();
+  if (!dragged || from === to) return;
+
+  // Se coloca antes o después según el puntero respecto al centro.
+  const r = target.getBoundingClientRect();
+  if (e.clientY - r.top > r.height / 2) target.after(dragged);
+  else target.before(dragged);
+
+  persistOrder();
+}
+
+function onDragEnd() {
+  if (dragId) {
+    const el = document.querySelector('.tile[data-id="' + CSS.escape(dragId) + '"]');
+    if (el) el.classList.remove("dragging");
+  }
+  dragId = null;
+  clearDropMark();
+}
+
+function persistOrder() {
+  const domIds = [...document.querySelectorAll("#grid .tile")].map(t => t.dataset.id);
+  // Las cámaras ocultas conservan su sitio relativo al final.
+  const rest = (state.order || []).filter(id => !domIds.includes(String(id)));
+  state.order = domIds.concat(rest);
+  saveConfig();
+  toast("Orden guardado");
+}
+
+function thumbUrl(c) {
+  return `/api/snapshot?id=${c.streamId}&t=${Date.now()}`;
+}
+
+function render() {
+  if (!state) return;
+
+  live = state.live || { enabled: false };
+
+  const d = state.device || {};
+  $("conn").className = "dot " + (d.name ? "on" : "off");
+  $("d-name").textContent = d.name || "desconocido";
+  $("d-model").textContent = d.model || "—";
+  $("d-fw").textContent = d.firmware || "—";
+  $("d-mac").textContent = d.mac || "—";
+
+  if (view === "rec") {
+    updateRecChannels();
+    ensureRecLoaded();
+    return;
+  }
+  if (view === "settings") {
+    $("foot").textContent =
+      "Configuración del panel · los cambios se guardan en este equipo y se aplican sin reiniciar";
+    return;
+  }
+
+  const all = state.channels || [];
+  const hidden = state.hidden || [];
+  const visible = sortedVisible(all.filter(c => !hidden.includes(c.id)));
+  const withVideo = all.filter(c => c.hasVideo).length;
+
+  $("count").innerHTML =
+    "<b>" + visible.length + "</b> de <b>" + all.length + "</b> visibles · " +
+    "<b style='color:var(--ok)'>" + withVideo + "</b> con vídeo";
+
+  $("empty").style.display = visible.length ? "none" : "block";
+
+  // Solo se reconstruye la vista si cambia el conjunto/estado de canales,
+  // el diseño, la página o el modo de vídeo; si no, se refrescan las miniaturas.
+  if (view === "wall") {
+    const lay = layoutById(wallLayout);
+    const custom = wallLayout === "custom";
+    const order = wallOrderFor(visible);
+    if (custom) {
+      wallPages = 1;
+      wallPage = 0;
+    } else {
+      const cap = wallSlots(lay).length;
+      wallPages = Math.max(1, Math.ceil(order.length / cap));
+      if (wallPage >= wallPages) wallPage = wallPages - 1;
+    }
+    const layKey = custom
+      ? "custom:" + wallCustom.rows + "x" + wallCustom.cols + ":" + wallCustom.cells.join(",")
+      : lay.id;
+    const sig = "wall|" + layKey + "|" + wallPage + "|" + liveKey() + "~" +
+      (custom ? "" : order.join(",")) + "|" + chSignature(visible);
+    if (sig !== wallSignature) {
+      wallSignature = sig;
+      rebuildWall(visible, lay, order);
+    } else {
+      refreshThumbs(visible);
+    }
+    updateWallbar();
+  } else {
+    const sig = liveKey() + "~" + chSignature(visible);
+    if (sig !== signature) {
+      signature = sig;
+      rebuildGrid(visible);
+    } else {
+      refreshThumbs(visible);
+    }
+  }
+
+  const mode = live && live.enabled
+    ? "vídeo MSE " + (live.version || "")
+    : "go2rtc no disponible · solo miniaturas";
+  $("foot").textContent =
+    mode + " · arrastra las cámaras para ordenarlas · miniaturas ISAPI cada 5 s · " +
+    "IVMS_PASSWORD nunca se envía al navegador";
+}
+
+function rebuildGrid(visible) {
+  const grid = $("grid");
+  if (modal) closeModal(false);
+  stopAllPlayers();
+  grid.innerHTML = "";
+
+  for (const c of visible) {
+    const [cls, label] = badge(c);
+    const el = document.createElement("div");
+    el.className = "tile" + (c.hasVideo ? "" : " novideo");
+    el.dataset.id = c.id;
+
+    const meta = [];
+    if (c.ip) meta.push("<code>" + esc(c.ip) + "</code>");
+    if (c.resolution) meta.push("<code>" + esc(c.resolution) + "</code>");
+    if (c.streamId) meta.push("<code>stream " + c.streamId + "</code>");
+    if (c.status) meta.push("<code>" + esc(c.status) + "</code>");
+
+    const canLive = c.hasVideo && live && live.enabled;
+    // El NVR no sirve snapshot de las cámaras IP (901/1001 -> 404), así que
+    // solo se pide miniatura a los canales analógicos.
+    const hasSnap = c.streamId && c.kind !== "ip";
+    const img = hasSnap
+      ? '<img class="snap" draggable="false" alt="CH ' + esc(c.id) + '" src="' + thumbUrl(c) + '"' +
+        ' onerror="this.style.display=\'none\';this.closest(\'.thumb\').classList.add(\'nosnap\')">'
+      : "";
+    const vid = canLive
+      ? '<video class="live" draggable="false" muted autoplay playsinline></video>'
+      : "";
+
+    el.innerHTML =
+      '<div class="thumb' + (hasSnap ? "" : " nosnap") + '">' +
+        '<span class="cam-id">CH ' + esc(c.id) + (c.kind === "ip" ? " · IP" : "") + "</span>" +
+        '<span class="badge ' + cls + '">' + label + "</span>" +
+        img + vid +
+        '<span class="live-tag">LIVE</span>' +
+        '<span class="ph">' + (c.hasVideo ? "▶" : "✕") + "</span>" +
+        '<span class="grip" title="Arrastra para mover esta cámara">⠿</span>' +
+      "</div>" +
+      '<div class="info">' +
+        '<div class="name" title="' + esc(c.name) + '">' + esc(c.name || "(sin nombre)") + "</div>" +
+        '<div class="meta">' + (meta.join(" ") || "—") + "</div>" +
+        '<div class="actions">' +
+          '<button class="primary" data-a="snap" title="Guardar una foto de esta cámara">📷 Foto</button>' +
+          '<button data-a="expand" title="Ver en grande">⛶</button>' +
+          '<button data-a="copy" title="Copiar URL RTSP">⧉</button>' +
+          '<button class="eye" data-a="eye" title="Ocultar esta cámara">👁</button>' +
+        "</div>" +
+      "</div>";
+
+    const thumb = el.querySelector(".thumb");
+    const video = el.querySelector("video.live");
+    if (video) startGridPlayer(c, video, thumb);
+    if (c.hasVideo) {
+      thumb.style.cursor = "pointer";
+      thumb.title = "Ver en grande";
+      thumb.onclick = () => openModal(c);
+    }
+
+    // Arrastrar y soltar: mover la cámara de sitio y guardar el orden.
+    el.draggable = true;
+    el.addEventListener("dragstart", onDragStart);
+    el.addEventListener("dragover", onDragOver);
+    el.addEventListener("dragleave", onDragLeave);
+    el.addEventListener("drop", onDrop);
+    el.addEventListener("dragend", onDragEnd);
+
+    el.querySelector('[data-a="snap"]').onclick = () => snapshot(c);
+    el.querySelector('[data-a="expand"]').onclick = () => openModal(c);
+    el.querySelector('[data-a="copy"]').onclick = () => copyUrl(c);
+    el.querySelector('[data-a="eye"]').onclick = () => toggleHide(c);
+    grid.appendChild(el);
+  }
+}
+
+/* ---------- muro: diseños de 1 a 10 cámaras ---------- */
+
+// Orden del muro: las cámaras que ya estaban mantienen su sitio y las
+// nuevas se añaden al final. Las ocultas no ocupan casilla.
+function wallOrderFor(visible) {
+  const ids = visible.map(c => String(c.id));
+  const out = wallOrder.filter(id => ids.indexOf(id) >= 0);
+  for (const id of ids) if (out.indexOf(id) < 0) out.push(id);
+  return out;
+}
+
+function saveWallOrder(order) {
+  wallOrder = order;
+  try { localStorage.setItem("ivms.wallOrder", JSON.stringify(order)); } catch {}
+}
+
+function wallTile(c, main) {
+  const el = document.createElement("div");
+  el.className = "tile" + (main ? " main" : "") + (c.hasVideo ? "" : " novideo");
+  el.dataset.id = c.id;
+
+  const canLive = c.hasVideo && live && live.enabled;
+  const hasSnap = c.streamId && c.kind !== "ip";
+  const img = hasSnap
+    ? '<img class="snap" draggable="false" alt="CH ' + esc(c.id) + '" src="' + thumbUrl(c) + '"' +
+      ' onerror="this.style.display=\'none\';this.closest(\'.thumb\').classList.add(\'nosnap\')">'
+    : "";
+  const vid = canLive
+    ? '<video class="live" draggable="false" muted autoplay playsinline></video>'
+    : "";
+
+  el.innerHTML =
+    '<div class="thumb' + (hasSnap ? "" : " nosnap") + '">' +
+      img + vid +
+      '<span class="live-tag">LIVE</span>' +
+      '<span class="ph">' + (c.hasVideo ? "▶" : "✕") + "</span>" +
+      '<span class="wall-name">CH ' + esc(c.id) + " · " + esc(c.name || "(sin nombre)") + "</span>" +
+    "</div>";
+
+  const thumb = el.querySelector(".thumb");
+  const video = el.querySelector("video.live");
+  if (video) startGridPlayer(c, video, thumb, main);
+
+  if (main || wallLayout === "custom") {
+    thumb.title = "Ver en grande";
+    thumb.onclick = () => openModal(c);
+  } else {
+    thumb.title = "Poner esta cámara en grande";
+    thumb.style.cursor = "pointer";
+    thumb.onclick = () => promoteWall(c);
+  }
+
+  return el;
+}
+
+// Pone la cámara pulsada en la primera casilla (la grande) de la página,
+// intercambiándola con la que estaba allí.
+function promoteWall(c) {
+  const cap = wallSlots(layoutById(wallLayout)).length;
+  const order = wallOrderFor(wallShown);
+  const from = order.indexOf(String(c.id));
+  const to = wallPage * cap;
+  if (from < 0 || to >= order.length || from === to) return;
+  const tmp = order[from];
+  order[from] = order[to];
+  order[to] = tmp;
+  saveWallOrder(order);
+  wallSignature = "";
+  render();
+}
+
+function emptyWallSlot() {
+  const slot = document.createElement("div");
+  slot.className = "tile empty-slot";
+  slot.innerHTML = '<div class="thumb"><span class="ph-empty">SIN CÁMARA</span></div>';
+  return slot;
+}
+
+function rebuildWall(visible, lay, order) {
+  if (modal) closeModal(false);
+  stopAllPlayers();
+  wallShown = visible;
+  saveWallOrder(order);
+
+  const wall = $("wall");
+  wall.innerHTML = "";
+  wall.style.gridTemplateColumns = lay.cols;
+  wall.style.gridTemplateRows = lay.rows;
+  wall.style.gridTemplateAreas = lay.areas.map(r => '"' + r + '"').join(" ");
+
+  const names = wallSlots(lay);
+  const cap = names.length;
+  const custom = lay.id === "custom";
+  const pageIds = custom ? [] : order.slice(wallPage * cap, wallPage * cap + cap);
+  const cells = custom && wallCustom ? wallCustom.cells : [];
+  const byId = new Map(visible.map(c => [String(c.id), c]));
+
+  names.forEach((name, i) => {
+    const id = custom ? (cells[i] || "") : pageIds[i];
+    const c = id ? byId.get(String(id)) : null;
+    const el = c ? wallTile(c, lay.main.indexOf(name) >= 0) : emptyWallSlot();
+    el.style.gridArea = name;
+    wall.appendChild(el);
+  });
+}
+
+function buildWallbar() {
+  const box = $("wall-lays");
+  if (!box) return;
+  box.innerHTML = "";
+
+  for (const lay of WALL_LAYOUTS) {
+    const b = document.createElement("button");
+    b.dataset.lay = lay.id;
+    b.title = "Diseño " + lay.id + " · " + lay.label;
+
+    const ico = document.createElement("div");
+    ico.className = "ico";
+    ico.style.gridTemplateColumns = lay.cols;
+    ico.style.gridTemplateRows = lay.rows;
+    ico.style.gridTemplateAreas = lay.areas.map(r => '"' + r + '"').join(" ");
+    for (const name of wallSlots(lay)) {
+      const i = document.createElement("i");
+      i.style.gridArea = name;
+      if (lay.main.indexOf(name) >= 0) i.className = "main";
+      ico.appendChild(i);
+    }
+
+    b.appendChild(ico);
+    b.onclick = () => {
+      wallLayout = lay.id;
+      wallPage = 0;
+      try { localStorage.setItem("ivms.wallLayout", wallLayout); } catch {}
+      wallSignature = "";
+      render();
+    };
+    box.appendChild(b);
+  }
+
+  const sep = document.createElement("span");
+  sep.className = "sep";
+  box.appendChild(sep);
+  const customBtn = document.createElement("button");
+  customBtn.dataset.lay = "custom";
+  customBtn.className = "lay-custom";
+  customBtn.title = "Grilla personalizable: elige filas, columnas y cámaras por casilla";
+  customBtn.innerHTML = '<span aria-hidden="true">✎</span><span>A medida</span>';
+  customBtn.onclick = openWallEdit;
+  box.appendChild(customBtn);
+
+  $("wall-prev").onclick = () => { if (wallPage > 0) { wallPage--; render(); } };
+  $("wall-next").onclick = () => {
+    if (wallPage < wallPages - 1) { wallPage++; render(); }
+  };
+  updateWallbar();
+}
+
+function updateWallbar() {
+  for (const b of document.querySelectorAll("#wall-lays button"))
+    b.classList.toggle("on", b.dataset.lay === wallLayout);
+  const custom = wallLayout === "custom";
+  const page = $("wall-page");
+  if (page) page.textContent = custom ? "1/1" : (wallPage + 1) + "/" + wallPages;
+  if ($("wall-prev")) $("wall-prev").disabled = custom || wallPage <= 0;
+  if ($("wall-next")) $("wall-next").disabled = custom || wallPage >= wallPages - 1;
+}
+
+/* ---------- editor de la grilla a medida del muro ---------- */
+
+let wallEdit = null;      // { rows, cols, cells, selected, visible, byId }
+let wallEditDrag = null;  // { id, from: "slot" | "palette" }
+
+function wallEditClearDrop() {
+  for (const s of document.querySelectorAll("#wall-edit-grid .drop-target, #wall-edit-grid .dragging"))
+    s.classList.remove("drop-target", "dragging");
+  for (const c of document.querySelectorAll("#wall-edit-cams .dragging"))
+    c.classList.remove("dragging");
+}
+
+function wallVisibleNow() {
+  const all = (state && state.channels) || [];
+  const hidden = (state && state.hidden) || [];
+  return sortedVisible(all.filter(c => !hidden.includes(c.id)));
+}
+
+function openWallEdit() {
+  if (!state) return;
+  const visible = wallVisibleNow();
+  const byId = new Map(visible.map(c => [String(c.id), c]));
+  let base = wallCustom
+    ? { rows: wallCustom.rows, cols: wallCustom.cols, cells: wallCustom.cells.slice() }
+    : defaultWallCustom(visible);
+  // Una cámara oculta o que ya no existe no ocupa casilla al editar.
+  base.cells = base.cells.map(id => byId.has(String(id)) ? String(id) : "");
+  wallEdit = {
+    rows: base.rows, cols: base.cols, cells: base.cells,
+    selected: null, visible, byId,
+  };
+  wallEditDrag = null;
+  $("wall-edit-rows").value = String(wallEdit.rows);
+  $("wall-edit-cols").value = String(wallEdit.cols);
+  placeOverlay($("wall-edit"));
+  $("wall-edit").hidden = false;
+  renderWallEdit();
+}
+
+function closeWallEdit() {
+  wallEditDrag = null;
+  wallEditClearDrop();
+  wallEdit = null;
+  $("wall-edit").hidden = true;
+  $("wall-edit-grid").innerHTML = "";
+  $("wall-edit-cams").innerHTML = "";
+}
+
+function wallEditResize(rows, cols) {
+  if (!wallEdit) return;
+  rows = Math.max(1, Math.min(WALL_CUSTOM_MAX, rows));
+  cols = Math.max(1, Math.min(WALL_CUSTOM_MAX, cols));
+  const next = new Array(rows * cols).fill("");
+  for (let r = 0; r < Math.min(rows, wallEdit.rows); r++)
+    for (let c = 0; c < Math.min(cols, wallEdit.cols); c++)
+      next[r * cols + c] = wallEdit.cells[r * wallEdit.cols + c] || "";
+  wallEdit.rows = rows;
+  wallEdit.cols = cols;
+  wallEdit.cells = next;
+  wallEdit.selected = null;
+}
+
+function wallEditAssign(idx, id) {
+  if (!wallEdit) return;
+  id = String(id);
+  if (!wallEdit.byId.has(id)) return;
+  const existing = wallEdit.cells.indexOf(id);
+  if (existing === idx) return;
+  const prev = wallEdit.cells[idx] || "";
+  wallEdit.cells[idx] = id;
+  if (existing >= 0) wallEdit.cells[existing] = prev;
+}
+
+function wallEditStatus() {
+  const el = $("wall-edit-status");
+  if (!el || !wallEdit) return;
+  if (wallEdit.selected) {
+    el.textContent =
+      "CH " + wallEdit.selected + " seleccionada · pulsa una casilla para colocarla";
+  } else {
+    el.textContent =
+      wallEdit.rows + " × " + wallEdit.cols + " · " +
+      wallEdit.cells.filter(Boolean).length + " cámara(s) colocada(s)";
+  }
+}
+
+function renderWallEdit() {
+  if (!wallEdit) return;
+  const grid = $("wall-edit-grid");
+  const cams = $("wall-edit-cams");
+  grid.style.gridTemplateColumns =
+    "repeat(" + wallEdit.cols + ", minmax(0, 1fr))";
+  grid.innerHTML = "";
+
+  wallEdit.cells.forEach((id, i) => {
+    const c = id ? wallEdit.byId.get(String(id)) : null;
+    const slot = document.createElement("div");
+    slot.className = "wp-slot" + (c ? " filled" : "");
+    slot.dataset.idx = String(i);
+    if (c) {
+      slot.innerHTML =
+        '<span class="wp-id">CH ' + esc(c.id) + "</span>" +
+        '<span class="wp-name">' + esc(c.name || "(sin nombre)") + "</span>" +
+        '<button class="wp-x" type="button" title="Quitar de esta casilla">✕</button>';
+      slot.draggable = true;
+      slot.addEventListener("dragstart", e => {
+        if (e.target.closest(".wp-x")) { e.preventDefault(); return; }
+        wallEditDrag = { id: String(c.id), from: "slot" };
+        slot.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(c.id));
+      });
+      slot.addEventListener("dragend", () => {
+        slot.classList.remove("dragging");
+        wallEditDrag = null;
+        for (const s of document.querySelectorAll("#wall-edit-grid .drop-target"))
+          s.classList.remove("drop-target");
+      });
+    } else {
+      slot.innerHTML = '<span class="wp-empty">Vacía</span>';
+    }
+    slot.addEventListener("click", e => {
+      if (!wallEdit) return;
+      if (e.target.closest(".wp-x")) {
+        wallEdit.cells[i] = "";
+        wallEdit.selected = null;
+        renderWallEdit();
+        return;
+      }
+      if (wallEdit.selected) {
+        const sel = wallEdit.selected;
+        wallEdit.selected = null;
+        wallEditAssign(i, sel);
+        renderWallEdit();
+      }
+    });
+    slot.addEventListener("dragover", e => {
+      if (!wallEditDrag) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      for (const s of document.querySelectorAll("#wall-edit-grid .drop-target"))
+        if (s !== slot) s.classList.remove("drop-target");
+      slot.classList.add("drop-target");
+    });
+    slot.addEventListener("dragleave", e => {
+      if (!slot.contains(e.relatedTarget)) slot.classList.remove("drop-target");
+    });
+    slot.addEventListener("drop", e => {
+      if (!wallEditDrag) return;
+      e.preventDefault();
+      const id = wallEditDrag.id;
+      wallEditDrag = null;
+      slot.classList.remove("drop-target");
+      wallEditAssign(i, id);
+      renderWallEdit();
+    });
+    grid.appendChild(slot);
+  });
+
+  cams.innerHTML = "";
+  const order = wallOrderFor(wallEdit.visible);
+  for (const id of order) {
+    const c = wallEdit.byId.get(String(id));
+    if (!c) continue;
+    const used = wallEdit.cells.indexOf(String(c.id)) >= 0;
+    const sel = wallEdit.selected === String(c.id);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wall-cam" +
+      (used ? " used" : "") + (sel ? " sel" : "") +
+      (c.hasVideo ? "" : " novideo");
+    b.dataset.cam = String(c.id);
+    b.draggable = true;
+    b.title = "Arrastra a una casilla o pulsa para seleccionarla";
+    b.innerHTML =
+      '<span class="cid">CH ' + esc(c.id) + "</span>" +
+      '<span class="cname">' + esc(c.name || "(sin nombre)") + "</span>" +
+      (used ? '<span class="cused">en muro</span>' : "");
+    b.addEventListener("dragstart", e => {
+      wallEditDrag = { id: String(c.id), from: "palette" };
+      b.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/plain", String(c.id));
+    });
+    b.addEventListener("dragend", () => {
+      b.classList.remove("dragging");
+      wallEditDrag = null;
+      for (const s of document.querySelectorAll("#wall-edit-grid .drop-target"))
+        s.classList.remove("drop-target");
+    });
+    b.onclick = () => {
+      if (!wallEdit) return;
+      wallEdit.selected = wallEdit.selected === String(c.id) ? null : String(c.id);
+      renderWallEdit();
+    };
+    cams.appendChild(b);
+  }
+  wallEditStatus();
+}
+
+function applyWallEdit() {
+  if (!wallEdit) return;
+  const cfg = normalizeWallCustom({
+    rows: wallEdit.rows, cols: wallEdit.cols, cells: wallEdit.cells,
+  });
+  if (!cfg) return;
+  saveWallCustom(cfg);
+  wallLayout = "custom";
+  wallPage = 0;
+  try { localStorage.setItem("ivms.wallLayout", wallLayout); } catch {}
+  closeWallEdit();
+  wallSignature = "";
+  render();
+  toast("Muro personalizado guardado en este navegador");
+}
+
+function refreshThumbs(visible) {
+  const byId = new Map(visible.map(c => [String(c.id), c]));
+  for (const img of document.querySelectorAll("#grid img.snap, #wall img.snap")) {
+    const tile = img.closest(".tile");
+    const c = tile && byId.get(tile.dataset.id);
+    if (!c || !c.streamId) continue;
+    const thumb = img.closest(".thumb");
+    // Con vídeo en vivo no hace falta pedir JPEG al NVR.
+    if (thumb && thumb.classList.contains("playing")) continue;
+    // Reintenta siempre: si una cámara vuelve, la miniatura aparece sin
+    // recargar la página.
+    img.style.display = "";
+    if (thumb) thumb.classList.remove("nosnap");
+    img.src = thumbUrl(c);
+  }
+}
+
+/* ---------- arranque ---------- */
+
+$("btn-hide").onclick = hideNoVideo;
+$("btn-show").onclick = showAll;
+$("btn-show-hidden").onclick = recoverHidden;
+
+function setView(v) {
+  const enteringRec = v === "rec" && view !== "rec";
+  const leavingRec = v !== "rec" && view === "rec";
+  const enteringSettings = v === "settings" && view !== "settings";
+  view = v === "wall" ? "wall" : v === "rec" ? "rec" : v === "settings" ? "settings" : "grid";
+  localStorage.setItem("ivms.view", view);
+  document.body.dataset.view = view;
+  $("grid").hidden = view !== "grid";
+  $("wall").hidden = view !== "wall";
+  $("rec").hidden = view !== "rec";
+  $("settings").hidden = view !== "settings";
+  for (const b of document.querySelectorAll("#tabs button"))
+    b.classList.toggle("on", b.dataset.view === view);
+  if (enteringRec) {
+    if (modal) closeModal(false);
+    stopAllPlayers();
+    REC.pending = true;
+  }
+  if (enteringSettings) {
+    if (modal) closeModal(false);
+    stopAllPlayers();
+    loadSettings();
+  }
+  if (leavingRec) stopPlayback();
+  signature = "";
+  wallSignature = "";
+  render();
+}
+
+document.body.dataset.view = view;
+$("grid").hidden = view !== "grid";
+$("wall").hidden = view !== "wall";
+$("rec").hidden = view !== "rec";
+$("settings").hidden = view !== "settings";
+for (const b of document.querySelectorAll("#tabs button")) {
+  b.classList.toggle("on", b.dataset.view === view);
+  b.onclick = () => setView(b.dataset.view);
+}
+buildWallbar();
+
+/* ---------- pantalla completa ---------- */
+
+$("btn-fs").onclick = () => toggleFullscreen(document.querySelector("main"));
+$("wall-fs").onclick = () => toggleFullscreen(document.querySelector("main"));
+$("fs-exit").onclick = () => toggleFullscreen(document.querySelector("main"));
+$("rec-fs").onclick = () => toggleFullscreen(document.querySelector(".rec-player"));
+$("modal-fs").onclick = () => toggleFullscreen($("modal-box"));
+updateFullscreenButtons();
+
+/* ---------- controles de grabaciones ---------- */
+
+$("rec-rew").onclick = () => nudgePlayback(-30);
+$("rec-fwd").onclick = () => nudgePlayback(30);
+$("rec-prevclip").onclick = () => stepClip(-1);
+$("rec-nextclip").onclick = () => stepClip(1);
+$("rec-stop").onclick = () => stopPlayback();
+$("rec-save").onclick = openSaveDialog;
+$("save-close").onclick = closeSaveDialog;
+$("save-cancel").onclick = closeSaveDialog;
+$("save-go").onclick = startSave;
+$("save").onclick = e => { if (e.target === $("save")) closeSaveDialog(); };
+$("save-channel").addEventListener("change", updateSavePreview);
+$("save-date").addEventListener("change", updateSavePreview);
+for (const id of ["save-start", "save-end"])
+  $(id).addEventListener("input", updateSavePreview);
+$("rec-play").onclick = () => {
+  const v = $("rec-video");
+  if (!REC.current) {
+    if (REC.clips.length) playClip(0);
+    return;
+  }
+  if (v.paused) v.play().catch(() => {});
+  else v.pause();
+};
+$("rec-channel").onchange = () => {
+  REC.channel = $("rec-channel").value;
+  stopPlayback();
+  REC.viewStart = 0;
+  REC.viewSpan = REC_DAY;
+  loadRecordings();
+};
+$("rec-date").onchange = () => {
+  stopPlayback();
+  REC.viewStart = 0;
+  REC.viewSpan = REC_DAY;
+  loadRecordings();
+};
+$("rec-prev").onclick = () => shiftRecDate(-1);
+$("rec-next").onclick = () => shiftRecDate(1);
+$("rec-today").onclick = () => {
+  $("rec-date").value = todayStr();
+  stopPlayback();
+  REC.viewStart = 0;
+  REC.viewSpan = REC_DAY;
+  loadRecordings();
+};
+$("rec-reload").onclick = () => loadRecordings();
+
+// Velocidad: el NVR entrega 2x/4x/8x reales y el navegador consume el flujo
+// acelerado. Cambiar de velocidad reinicia desde la posición actual.
+updateSpeedButtons();
+for (const b of document.querySelectorAll("#rec-speeds button"))
+  b.onclick = () => setRecSpeed(Number(b.dataset.speed));
+
+/* ---------- zoom y desplazamiento de la línea de tiempo ---------- */
+
+const recTimeline = $("rec-timeline");
+let recPan = null;
+let recSuppressClick = false;
+let recSuppressTimer = null;
+
+function recSecAt(clientX) {
+  const r = recTimeline.getBoundingClientRect();
+  const { start, span } = recWindow();
+  const frac = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+  return start + frac * span;
+}
+
+function zoomRecAt(factor, clientX) {
+  const r = recTimeline.getBoundingClientRect();
+  const frac = clientX == null
+    ? 0.5
+    : Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+  const { start, span } = recWindow();
+  const anchor = start + frac * span;
+  const next = Math.max(REC_MIN_SPAN, Math.min(REC_DAY, span * factor));
+  setRecWindow(anchor - frac * next, next);
+}
+
+recTimeline.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  const delta = ev.deltaMode === 1 ? ev.deltaY * 16
+    : ev.deltaMode === 2 ? ev.deltaY * 100 : ev.deltaY;
+  if (!delta) return;
+  // Rueda hacia arriba: acercar. Cada muesca cambia la ventana ~20 %.
+  zoomRecAt(Math.exp(delta * 0.0022), ev.clientX);
+}, { passive: false });
+
+$("rec-zoom-in").onclick = () => zoomRecAt(1 / 1.6);
+$("rec-zoom-out").onclick = () => zoomRecAt(1.6);
+$("rec-fit").onclick = () => setRecWindow(0, REC_DAY);
+
+recTimeline.addEventListener("pointerdown", ev => {
+  if (ev.button !== 0) return;
+  const w = recWindow();
+  recSuppressClick = false;
+  recPan = { x: ev.clientX, start: w.start, span: w.span, id: ev.pointerId, moved: false };
+  try { recTimeline.setPointerCapture(ev.pointerId); } catch {}
+});
+
+recTimeline.addEventListener("pointermove", ev => {
+  if (!recPan || ev.pointerId !== recPan.id) return;
+  const dx = ev.clientX - recPan.x;
+  if (!recPan.moved && Math.abs(dx) < 5) return;
+  recPan.moved = true;
+  recTimeline.classList.add("grabbing");
+  const r = recTimeline.getBoundingClientRect();
+  REC.follow = false;
+  setRecWindow(recPan.start - dx / Math.max(1, r.width) * recPan.span, recPan.span);
+});
+
+function endRecPan(ev) {
+  if (!recPan || (ev && ev.pointerId !== recPan.id)) return;
+  if (recPan.moved) {
+    recSuppressClick = true;
+    // Si el navegador no genera un clic tras el arrastre, no debe quedarse
+    // bloqueado el siguiente clic legítimo.
+    clearTimeout(recSuppressTimer);
+    recSuppressTimer = setTimeout(() => { recSuppressClick = false; }, 400);
+  }
+  recPan = null;
+  recTimeline.classList.remove("grabbing");
+  try { if (ev) recTimeline.releasePointerCapture(ev.pointerId); } catch {}
+}
+recTimeline.addEventListener("pointerup", endRecPan);
+recTimeline.addEventListener("pointercancel", endRecPan);
+
+recTimeline.onclick = ev => {
+  // Un arrastre no debe interpretarse como clic de reproducción.
+  if (recSuppressClick) {
+    recSuppressClick = false;
+    clearTimeout(recSuppressTimer);
+    return;
+  }
+  const clipEl = ev.target.closest ? ev.target.closest(".rec-clip") : null;
+  if (clipEl) {
+    playClip(Number(clipEl.dataset.i));
+    return;
+  }
+  if (!REC.clips.length) return;
+  const sec = Math.floor(recSecAt(ev.clientX));
+  const i = REC.clips.findIndex(c => sec >= c.startSec && sec < c.endSec);
+  if (i < 0) {
+    toast("No hay grabación en ese momento", true);
+    return;
+  }
+  playClip(i, sec);
+};
+
+setInterval(recTick, 500);
+
+// Al cerrar la pestaña, libera la reproducción registrada en el servidor.
+window.addEventListener("beforeunload", () => {
+  if (!REC.current || !REC.current.name) return;
+  fetch("/api/playback/stop", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "ivms-web",
+    },
+    body: JSON.stringify({ name: REC.current.name }),
+    keepalive: true,
+  }).catch(() => {});
+});
+
+$("modal-close").onclick = () => closeModal(true);
+$("modal-snap").onclick = () => { if (modal) snapshot(modal.channel); };
+$("modal").onclick = e => { if (e.target === $("modal")) closeModal(true); };
+$("wall-edit-close").onclick = closeWallEdit;
+$("wall-edit-cancel").onclick = closeWallEdit;
+$("wall-edit-apply").onclick = applyWallEdit;
+$("wall-edit").onclick = e => { if (e.target === $("wall-edit")) closeWallEdit(); };
+$("wall-edit-rows").onchange = () => {
+  if (!wallEdit) return;
+  wallEditResize(Number($("wall-edit-rows").value), wallEdit.cols);
+  renderWallEdit();
+};
+$("wall-edit-cols").onchange = () => {
+  if (!wallEdit) return;
+  wallEditResize(wallEdit.rows, Number($("wall-edit-cols").value));
+  renderWallEdit();
+};
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (!$("save").hidden) closeSaveDialog();
+  else if (!$("wall-edit").hidden) closeWallEdit();
+  else if (document.querySelector(".pseudo-fs")) exitFullscreenMode();
+  else if (modal) closeModal(true);
+});
+
+/* ---------- configuración ---------- */
+
+let settingsData = null;
+
+function setStatus(id, msg, kind) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = msg || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+async function settingsRequest(url, body) {
+  const opts = { cache: "no-store", headers: {} };
+  if (body !== undefined) {
+    opts.method = "POST";
+    opts.headers["Content-Type"] = "application/json";
+    opts.headers["X-Requested-With"] = "ivms-web";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  if (r.status === 401) {
+    location.replace("/login");
+    throw new Error("sesión caducada");
+  }
+  let data = null;
+  try { data = await r.json(); } catch {}
+  if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+  return data || {};
+}
+
+function applySettings(s) {
+  settingsData = s;
+  const nvr = s.nvr || {};
+  $("set-host").value = nvr.host || "";
+  $("set-port").value = nvr.port || 80;
+  $("set-user").value = nvr.user || "";
+  $("set-pass").value = "";
+  $("set-pass").required = !nvr.hasPassword;
+  $("set-pass").placeholder = nvr.hasPassword
+    ? "Déjala vacía para conservar la actual"
+    : "Escribe la contraseña del NVR";
+
+  const auto = s.autostart || {};
+  const platformName = s.platform === "windows" ? "Windows"
+    : s.platform === "linux" ? "Linux" : "";
+  $("set-auto-title").textContent = platformName
+    ? "Inicio automático con " + platformName : "Inicio automático";
+  $("set-auto-detail").textContent = auto.detail || "";
+  $("set-autostart").checked = !!auto.enabled;
+  $("set-autostart").disabled = !auto.supported;
+  $("set-autostart-label").textContent = auto.enabled
+    ? "Inicia solo al abrir sesión (desmarca para desactivar)"
+    : "Iniciar al abrir sesión";
+
+  const panel = s.panel || {};
+  $("set-panel-min").textContent = String(panel.minLength || 8);
+
+  const net = s.network || {};
+  $("set-net").textContent = net.loopback
+    ? "Solo este equipo (" + (net.listen || "127.0.0.1") + ":" + net.webPort + ")"
+    : "Red local / VPN · escucha en " + (net.listen || "0.0.0.0") + ":" + net.webPort +
+      (net.relayPort ? " · vídeo por relay en el puerto " + net.relayPort : "");
+  $("set-storage").textContent = s.storage || "—";
+  $("set-platform").textContent = platformName || "Otro";
+}
+
+async function loadSettings() {
+  setStatus("set-nvr-status", "");
+  setStatus("set-auto-status", "");
+  setStatus("set-panel-status", "");
+  try {
+    const s = await settingsRequest("/api/settings");
+    applySettings(s);
+  } catch (e) {
+    setStatus("set-nvr-status", "No se pudo leer la configuración: " + e.message, "bad");
+  }
+}
+
+$("set-nvr-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const host = $("set-host").value.trim();
+  const port = Number($("set-port").value);
+  const user = $("set-user").value.trim();
+  const password = $("set-pass").value;
+  if (!host) {
+    setStatus("set-nvr-status", "Escribe la IP o el nombre del NVR", "bad");
+    $("set-host").focus();
+    return;
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    setStatus("set-nvr-status", "El puerto HTTP debe estar entre 1 y 65535", "bad");
+    $("set-port").focus();
+    return;
+  }
+  if (!user) {
+    setStatus("set-nvr-status", "Escribe el usuario del NVR", "bad");
+    $("set-user").focus();
+    return;
+  }
+  if (!password && !(settingsData && settingsData.nvr && settingsData.nvr.hasPassword)) {
+    setStatus("set-nvr-status", "Escribe la contraseña del NVR", "bad");
+    $("set-pass").focus();
+    return;
+  }
+  const btn = $("set-nvr-save");
+  btn.disabled = true;
+  setStatus("set-nvr-status", "Probando conexión con " + host + ":" + port + "…");
+  try {
+    const s = await settingsRequest("/api/settings/nvr", { host, port, user, password });
+    applySettings(s);
+    setStatus("set-nvr-status", "Conexión correcta · datos guardados", "ok");
+    toast("Conexión del NVR guardada");
+    state = null;
+    signature = "";
+    wallSignature = "";
+    load();
+  } catch (e) {
+    setStatus("set-nvr-status", e.message, "bad");
+    toast("No se pudo guardar la conexión del NVR", true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("set-autostart").onchange = async () => {
+  const cb = $("set-autostart");
+  const want = cb.checked;
+  cb.disabled = true;
+  setStatus("set-auto-status", want ? "Activando…" : "Desactivando…");
+  try {
+    const s = await settingsRequest("/api/settings/autostart", { enabled: want });
+    applySettings(s);
+    setStatus("set-auto-status",
+      want ? "Inicio automático activado" : "Inicio automático desactivado", "ok");
+    toast(want ? "Arrancará al iniciar sesión" : "Ya no arrancará al iniciar sesión");
+  } catch (e) {
+    const a = (settingsData && settingsData.autostart) || {};
+    cb.checked = !!a.enabled;
+    cb.disabled = !a.supported;
+    setStatus("set-auto-status", e.message, "bad");
+    toast("No se pudo cambiar el inicio automático", true);
+  }
+};
+
+$("set-panel-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const current = $("set-panel-current").value;
+  const next = $("set-panel-new").value;
+  const again = $("set-panel-new2").value;
+  const min = (settingsData && settingsData.panel && settingsData.panel.minLength) || 8;
+  if (!current) {
+    setStatus("set-panel-status", "Escribe la contraseña actual del panel", "bad");
+    $("set-panel-current").focus();
+    return;
+  }
+  if ([...next].length < min) {
+    setStatus("set-panel-status", "La contraseña nueva necesita al menos " + min + " caracteres", "bad");
+    $("set-panel-new").focus();
+    return;
+  }
+  if (next !== again) {
+    setStatus("set-panel-status", "Las contraseñas nuevas no coinciden", "bad");
+    $("set-panel-new2").focus();
+    return;
+  }
+  const btn = $("set-panel-save");
+  btn.disabled = true;
+  setStatus("set-panel-status", "Guardando…");
+  try {
+    await settingsRequest("/api/settings/panel", { current, password: next });
+    $("set-panel-current").value = "";
+    $("set-panel-new").value = "";
+    $("set-panel-new2").value = "";
+    setStatus("set-panel-status", "Contraseña del panel actualizada", "ok");
+    toast("Contraseña del panel actualizada");
+  } catch (e) {
+    setStatus("set-panel-status", e.message, "bad");
+    toast("No se pudo cambiar la contraseña del panel", true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("logout").onclick = async () => {
+  try {
+    await fetch("/api/logout", {
+      method: "POST",
+      headers: { "X-Requested-With": "ivms-web" },
+    });
+  } finally {
+    location.replace("/login");
+  }
+};
+
+if (view === "settings") loadSettings();
+load();
+timer = setInterval(load, 5000);
+</script>
+</body>
+</html>

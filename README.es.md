@@ -1,0 +1,429 @@
+# ivms-rs
+
+[English](README.md) | [Español](README.es.md)
+
+**Licencia:** [MIT](LICENSE) — gratis y de código abierto, incluido uso
+comercial. **Hecho con asistencia de IA** (consulta
+[Créditos y aviso de IA](#créditos-y-aviso-de-ia)).
+
+Cliente en Rust y panel web local para grabadores NVR/DVR compatibles con
+Hikvision. Habla con el equipo mediante **ISAPI (HTTP + Digest)** y
+**RTSP/RTP**, sin las bibliotecas propietarias HCNetSDK/PlayCtrl.
+
+> Proyecto independiente de interoperabilidad, sin afiliación ni respaldo de
+> Hikvision. No contiene binarios, SDK ni código fuente propietario de
+> Hikvision. Se ofrece "tal cual", sin garantías; úsalo únicamente con equipos
+> propios o para los que tengas autorización de acceso y cumple las leyes
+> aplicables.
+
+## Características
+
+- **`ivms-core`** — cliente ISAPI con autenticación Digest RFC 2617/7616,
+  modelos de dispositivo/canales/cámaras IP, generador de URLs RTSP, cliente
+  RTSP/RTP H.264, demultiplexador MPEG-PS, remuxador a MP4 fragmentado y
+  búsqueda de grabaciones del NVR.
+- **CLI `ivms`** — subcomandos `info`, `channels`, `stream-url`, `ptz` y
+  `probe` para diagnósticos rápidos y scripts.
+- **`ivms-web`** — panel autohospedado con interfaz de una sola página embebida
+  y sin compilación de frontend:
+  - vídeo en vivo **MSE** mediante el sidecar
+    [go2rtc](https://github.com/AlexxIT/go2rtc) (descargado al compilar/publicar;
+    incluido en los paquetes de release), con miniaturas JPEG por ISAPI como
+    respaldo;
+  - muro de cámaras personalizable con diseños predefinidos y grilla a medida;
+  - línea de tiempo de grabaciones con zoom de 24 h a 1 min, reproducción real
+    **x1/x2/x4/x8** y **exportación a MP4** a velocidad 8×;
+  - contraseña propia del panel (Argon2id), cookie de sesión firmada,
+    protección CSRF y límite de intentos de acceso;
+  - escucha solo en loopback por defecto, con modo LAN/VPN opcional a través de
+    un relay WebSocket autenticado;
+  - página de configuración para credenciales del NVR, contraseña del panel,
+    inicio automático y estado de acceso;
+  - icono en el área de notificaciones sin ventana de consola e instaladores
+    por usuario para Windows (Inno Setup) y Linux (servicio de usuario
+    systemd).
+
+## Estructura del repositorio
+
+```text
+.
+├── .github/workflows/
+│   └── release.yml            # pruebas, paquetes Windows/Linux y publicación de releases
+├── isapi-endpoints.txt        # inventario de endpoints ISAPI recopilado en la investigación
+├── README.md                  # documentación en inglés
+├── README.es.md               # documentación en español
+├── LICENSE                    # MIT
+├── CREDITS.md                 # créditos, aviso de IA y avisos legales
+└── ivms-rs/
+    ├── Cargo.toml             # workspace
+    ├── ivms-core/             # librería: ISAPI, Digest, modelos, RTSP/RTP, MP4/PS
+    ├── ivms-cli/              # binario `ivms`
+    ├── ivms-web/              # binario del panel + HTML/CSS/JS embebidos
+    └── packaging/
+        ├── windows/           # script de Inno Setup, build y LEEME
+        └── linux/             # build-package.sh, install.sh, uninstall.sh
+```
+
+`ivms-web` incrusta `index.html` y `login.html` con `include_str!`; no hay npm,
+bundler ni servidor de estáticos aparte.
+
+## Requisitos
+
+- **Rust** estable y Cargo.
+- **Compilación en Windows:** target `x86_64-pc-windows-gnu` y MinGW-w64
+  (`gcc` y `windres` en `PATH`, o MinGW instalado en
+  `%LOCALAPPDATA%\Programs\mingw64\bin`). El `.cargo/config.toml` del
+  workspace usa `gcc` como enlazador.
+- **Compilación en Linux:** `build-essential`, `pkg-config` y `libssl-dev`
+  (para `reqwest`/`native-tls`).
+- **go2rtc:** no se incluye en este repositorio. Descarga una versión para tu
+  plataforma y colócala en:
+  - Windows: `tools/go2rtc/go2rtc_windows_amd64.exe`
+  - Linux: `tools/go2rtc/go2rtc_linux_amd64`
+
+  El directorio `tools/` está ignorado por Git. `ivms-web` también acepta una
+  ruta explícita con `IVMS_GO2RTC`, busca junto al ejecutable y en directorios
+  padre, y por último en `PATH`. Sin go2rtc el panel sigue funcionando solo con
+  miniaturas JPEG por ISAPI.
+- **Empaquetado:** Inno Setup 6 para el instalador de Windows.
+
+## Compilar y probar
+
+```bash
+cd ivms-rs
+cargo build --release
+cargo test
+```
+
+Los binarios de release quedan en `ivms-rs/target/release/` (`ivms` e
+`ivms-web`).
+
+## Uso de la CLI
+
+Pasa la contraseña del NVR por variable de entorno en lugar de la línea de
+comandos, para que no aparezca en los argumentos del proceso:
+
+```powershell
+$env:IVMS_PASSWORD = "contraseña-del-nvr"
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 info
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 channels
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 stream-url 1 --stream main
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 stream-url 1 --with-credentials
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 ptz 1 --pan 0.5 --seconds 1
+.\target\release\ivms.exe --host 192.168.1.64 --port 80 probe
+```
+
+```bash
+export IVMS_PASSWORD='contraseña-del-nvr'
+./target/release/ivms --host 192.168.1.64 --port 80 channels
+./target/release/ivms --host 192.168.1.64 --port 80 stream-url 1 --stream main --style isapi
+```
+
+Notas:
+
+- La CLI usa el puerto `8000` por defecto, mientras que `ivms-web` usa `80`.
+  Utiliza el puerto HTTP que sirva ISAPI en tu equipo (en muchos DVR/NVR es
+  `80`; el puerto `8000` es el de la SDK y no habla HTTP).
+- Las cámaras IP conectadas al grabador (canales InputProxy) usan sus IDs de
+  stream reales, por ejemplo `901`/`1001`, en lugar de `canal * 100 + n`.
+- Tras varios inicios de sesión fallidos, el equipo puede bloquear la cuenta
+  temporalmente. No reintentes en bucle.
+
+## Panel web
+
+Arráncalo desde el workspace con la contraseña en una variable de entorno:
+
+```powershell
+$env:IVMS_PASSWORD = "contraseña-del-nvr"
+.\target\release\ivms-web.exe --host 192.168.1.64 --port 80 --web-port 8099 --no-browser
+```
+
+```bash
+export IVMS_PASSWORD='contraseña-del-nvr'
+./target/release/ivms-web --host 192.168.1.64 --port 80 --web-port 8099 --no-browser
+```
+
+Abre <http://127.0.0.1:8099/>. En el primer uso —salvo que el instalador ya
+haya definido una— la página pide crear una contraseña del panel (mínimo 8
+caracteres), independiente de la contraseña del NVR.
+
+### Vistas
+
+- **Cámaras** — rejilla de canales con vídeo MSE en vivo, miniaturas ISAPI como
+  respaldo, indicadores EN LÍNEA/SIN VÍDEO/OFFLINE, ocultar/mostrar canales,
+  reordenar arrastrando, copiar URL RTSP y capturar foto.
+- **Muro** — muro de cámaras con diseños de **1, 2, 4, 6, 8, 9 y 10** casillas
+  (incluidas las variantes horizontal y vertical de 2). Las casillas grandes
+  usan el stream principal y las pequeñas el substream. Al pulsar una casilla
+  pequeña se promueve a la grande; al pulsar una grande se abre el visor
+  individual.
+  - **A medida** abre un editor de grilla personalizada (1–4 filas × 1–4
+    columnas) con asignación de cámaras por arrastre. El diseño se guarda en
+    `localStorage`. Las grillas de hasta cuatro casillas usan el stream
+    principal; las mayores, el substream.
+  - Hay paginación cuando hay más cámaras que casillas.
+- **Grabaciones** — línea de tiempo y lista de clips por canal y día:
+  - la búsqueda usa `POST /ISAPI/ContentMgmt/search` con paginación;
+  - la rueda del ratón hace zoom de 24 h a 1 min anclado al cursor; arrastrar
+    desplaza la ventana; botones `-`, `+`, `24 h`, día anterior/siguiente;
+  - velocidades x1/x2/x4/x8: el servidor inyecta la cabecera RTSP `Scale`
+    mediante un proxy efímero en loopback y el navegador la acompaña con
+    `video.playbackRate`;
+  - **Guardar** exporta un intervalo a MP4 H.264 fragmentado sin audio. El
+    servidor lee por RTSP con `Scale: 8`, une tramos de 180 s (el grabador
+    corta las sesiones RTSP largas) y usa la descarga MPEG-PS por ISAPI como
+    respaldo si RTSP no está disponible. Límites: 12 h por petición, dos
+    exportaciones simultáneas, token de descarga válido 120 s y tres
+    reproducciones simultáneas (las olvidadas caducan a las 6 h);
+  - las horas se muestran tal como las devuelve el grabador (la `Z` final no se
+    convierte a la zona horaria del navegador).
+- **Configuración** (`/settings`) — cambia IP, puerto, usuario y contraseña del
+  NVR (se prueba la conexión antes de guardar; la contraseña nunca vuelve al
+  navegador), activa o desactiva el inicio automático, cambia la contraseña del
+  panel y muestra el modo loopback/LAN y dónde se guardan los secretos.
+- **Pantalla completa** — el botón de pantalla completa de Cámaras/Muro (o la
+  tecla `F`) muestra solo las cámaras; se sale con `Esc`. El visor individual y
+  el reproductor de grabaciones tienen su propio botón de pantalla completa.
+
+### Vídeo en vivo y go2rtc
+
+- `ivms-web` lanza `go2rtc` con una configuración efímera en el directorio
+  temporal: puerto libre desde 1984, ruta base aleatoria y `origin: "*"`.
+- go2rtc escucha **solo en `127.0.0.1`**. Los streams se registran en memoria,
+  así que las credenciales del NVR nunca se escriben en el fichero de
+  configuración de go2rtc.
+- Cada canal tiene dos streams: `cam<id>` (substream, rejilla/casillas
+  pequeñas) y `cam<id>h` (stream principal, casillas grandes y visor). Ambos
+  apuntan a la misma fuente RTSP del grabador.
+- El navegador usa MSE sobre un WebSocket en
+  `ws://<host>:<puerto>/<token>/api/ws?src=cam<id>`.
+- Con `--listen 0.0.0.0` (modo LAN/VPN), go2rtc sigue en loopback; el panel
+  levanta un relay autenticado en el puerto web + 1 (8099 → 8100) que valida
+  la cookie de sesión y solo reenvía `<base>/api/ws`.
+- Para MSE hay que desactivar el **cifrado de transmisión/vídeo** en el
+  grabador (Hikvision: Configuración → Red → Avanzado, o configuración remota
+  de iVMS-4200). La autenticación sigue siendo obligatoria; sin credenciales no
+  hay acceso a ISAPI ni a RTSP. Las miniaturas usan JPEG por ISAPI y no se ven
+  afectadas por el cifrado del stream.
+
+## Modelo de seguridad
+
+- **Solo loopback por defecto:** el panel escucha en `127.0.0.1:8099`. Nadie de
+  la LAN puede conectarse salvo que lo habilites expresamente con `--listen` o
+  editando `config.json`.
+- **Autenticación del panel:** solo son públicas `GET /login`,
+  `GET /favicon.*`, `POST /api/login` y (mientras no exista contraseña)
+  `POST /api/setup`. Todo lo demás exige una sesión válida. La cookie de sesión
+  va firmada con HMAC-SHA256 (`v1.<caducidad>.<nonce>.<firma>`), es `HttpOnly`,
+  `SameSite=Strict` y dura 30 días. `auth.json` guarda el hash Argon2id y el
+  secreto de firma, nunca la contraseña.
+- **CSRF y límite de intentos:** los `POST` que cambian estado exigen
+  `X-Requested-With: ivms-web` y un `Origin` coherente. Tras 5 intentos
+  fallidos por IP, la espera crece de 30 s hasta 15 min.
+- **Manejo de contraseñas:** los instaladores nunca reciben la contraseña del
+  NVR por línea de comandos y el panel nunca la devuelve al navegador. Se
+  guarda cifrada con **DPAPI** de Windows (solo el usuario actual),
+  **systemd-creds** (`--user`) o un fichero de respaldo `0600` en Linux. Las
+  herramientas de consola la aceptan por `IVMS_PASSWORD`, `IVMS_PASSWORD_FILE`
+  o comandos de configuración por stdin.
+- **Cambiar la contraseña del panel** regenera el secreto de firma de sesiones,
+  invalida las sesiones de otros navegadores y entrega una cookie nueva al
+  navegador actual.
+- **Sin TLS:** el panel habla HTTP sin cifrar. En loopback es suficiente; para
+  LAN usa una VPN de confianza y para internet colócalo detrás de un proxy
+  inverso con HTTPS (Caddy/nginx) o WireGuard/Tailscale. No expongas el puerto
+  8099 directamente.
+
+## Configuración y ubicación de datos
+
+Precedencia de la configuración no secreta: argumentos de línea de comandos /
+variables de entorno > `config.json` (escrito por el instalador) > valores por
+defecto (`host` obligatorio, puerto `80` en web, puerto web `8099`, usuario
+`admin`, escucha en `127.0.0.1`).
+
+Resolución de la contraseña en `ivms-web`: `--password` / `IVMS_PASSWORD` >
+`IVMS_PASSWORD_FILE` > almacén cifrado (`credentials.dat` en Windows;
+credencial de systemd o fichero `password` en Linux).
+
+### Variables de entorno
+
+| Variable | Uso |
+|---|---|
+| `IVMS_HOST` | IP o nombre del NVR |
+| `IVMS_PORT` | Puerto HTTP del NVR (`8000` por defecto en CLI, `80` en web) |
+| `IVMS_USER` | Usuario del NVR (por defecto `admin`) |
+| `IVMS_PASSWORD` | Contraseña del NVR |
+| `IVMS_PASSWORD_FILE` | Fichero con la contraseña del NVR (lo usa systemd) |
+| `IVMS_CONFIG` | Ruta alternativa de `config.json` para `ivms-web` |
+| `IVMS_AUTH` | Ruta alternativa de `auth.json` del panel |
+| `IVMS_LISTEN` | Dirección de escucha del panel (por defecto `127.0.0.1`) |
+| `IVMS_WEB_PORT` | Puerto del panel (por defecto `8099`) |
+| `IVMS_NO_BROWSER` | No abrir el navegador automáticamente |
+| `IVMS_GO2RTC` | Ruta explícita al binario de go2rtc |
+
+### Ubicación de ficheros
+
+| Plataforma | Datos |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Programs\ivms-web\` — binarios instalados |
+| Windows | `%LOCALAPPDATA%\ivms-web\` — `config.json`, `credentials.dat`, `auth.json`, `setup.ini`, `ivms-web-state.json`, `ivms-web.log` |
+| Windows | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk` — inicio automático opcional |
+| Linux | `~/.local/share/ivms-web/` — binarios; `~/.local/share/applications/ivms-web.desktop` — entrada de menú |
+| Linux | `~/.config/ivms-web/` — `config.json`, `auth.json`, `setup.ini`, `ivms-web.cred` o `password` (0600) |
+| Linux | `~/.config/systemd/user/ivms-web.service`, `~/.local/state/ivms-web/` — servicio de usuario y estado de la interfaz |
+
+## Instaladores por usuario
+
+### Windows (sin administrador)
+
+**Instalador precompilado:** descarga `ivms-web-setup-0.1.0.exe` (y su suma
+`.sha256`) desde [GitHub Releases](https://github.com/teksuox/ivms-rs/releases),
+ejecútalo y sigue el asistente. No requiere privilegios de administrador.
+
+Para generar el instalador tú mismo necesitas
+`tools/go2rtc/go2rtc_windows_amd64.exe` e Inno Setup 6. Desde `ivms-rs/`:
+
+```powershell
+.\packaging\windows\build-installer.ps1
+```
+
+El script compila `ivms-web` en release y genera
+`ivms-rs\dist\windows\ivms-web-setup-0.1.0.exe`. El asistente pide una sola vez
+IP/puerto/usuario/contraseña del NVR, puerto del panel y contraseña del panel;
+instala en `%LOCALAPPDATA%\Programs\ivms-web`, crea accesos directos, permite
+activar el inicio automático e incluye desinstalador. La contraseña del NVR se
+guarda cifrada con DPAPI para el usuario que instala.
+
+También admite despliegue silencioso:
+
+```powershell
+.\ivms-web-setup-0.1.0.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
+  /NVRPORT=80 /USER=admin /WEBPORT=8099 `
+  /PASSWORD_FILE=C:\temp\nvr.txt /PANEL_PASSWORD_FILE=C:\temp\panel.txt
+```
+
+`PASSWORD_FILE` y `PANEL_PASSWORD_FILE` permiten leer los secretos de ficheros
+temporales en lugar de escribirlos a mano; el instalador los cifra/almacena
+como hash y borra las copias temporales.
+
+### Linux (servicio de usuario systemd, sin sudo)
+
+**Paquete precompilado:** descarga `ivms-web-linux-amd64.tar.gz` (y su suma
+`.sha256`) desde [GitHub Releases](https://github.com/teksuox/ivms-rs/releases),
+descomprímelo y ejecuta `./install.sh`. El paquete incluye `ivms-web`, la CLI
+`ivms`, `go2rtc` (con su propia licencia) y los scripts de instalación y
+desinstalación.
+
+Para generar el paquete tú mismo en Linux (o WSL), con
+`tools/go2rtc/go2rtc_linux_amd64` presente:
+
+```bash
+cd ivms-rs
+./packaging/linux/build-package.sh
+tar xzf dist/linux/ivms-web-linux-amd64.tar.gz
+cd ivms-web-linux-amd64
+./install.sh
+```
+
+El instalador instala en tu directorio personal, configura
+`~/.config/systemd/user/ivms-web.service`, crea la entrada de escritorio y el
+icono de bandeja, y opcionalmente activa linger. Pide los datos del NVR y una
+contraseña del panel. La contraseña del NVR se cifra con `systemd-creds` en
+ámbito de usuario si está disponible; si no, se guarda en
+`~/.config/ivms-web/password` con permisos `0600`.
+
+```bash
+systemctl --user status ivms-web
+journalctl --user -u ivms-web -f
+systemctl --user restart ivms-web
+./uninstall.sh          # conserva configuración y datos
+./uninstall.sh --purge  # borra también configuración, estado y secretos
+```
+
+Al subir una etiqueta que coincida con `v*` se ejecuta
+`.github/workflows/release.yml`, que corre las pruebas, genera el instalador de
+Windows y el paquete de Linux (con `ivms` e `ivms-web`) y adjunta el instalador,
+el tarball y las sumas de verificación a la release de GitHub.
+
+## Rutas HTTP
+
+| Ruta | Autenticación | Uso |
+|---|---|---|
+| `GET /login` | Pública | Página de acceso (o creación inicial de contraseña) |
+| `POST /api/login` | Pública | Valida la contraseña del panel y crea la cookie de sesión |
+| `POST /api/setup` | Pública solo antes de configurar | Crea la contraseña inicial del panel |
+| `POST /api/logout` | Sesión | Borra la cookie |
+| `GET /` | Sesión | Interfaz embebida del panel |
+| `GET /wall` | Sesión | Abre directamente la vista Muro |
+| `GET /settings` | Sesión | Abre directamente la vista Configuración |
+| `GET /api/state` | Sesión | Equipo, canales, estado (caché 3 s) y datos de vídeo en vivo |
+| `GET /api/snapshot?id=<stream>` | Sesión | Miniatura JPEG por ISAPI (caché 4 s) |
+| `POST /api/config` | Sesión | Guarda cámaras ocultas, ocultado automático y orden |
+| `GET /api/settings` | Sesión | Configuración no secreta y estado |
+| `POST /api/settings/nvr` | Sesión | Prueba y aplica IP/puerto/usuario/contraseña del NVR |
+| `POST /api/settings/panel` | Sesión | Cambia la contraseña del panel (exige la actual) |
+| `POST /api/settings/autostart` | Sesión | Activa o desactiva el inicio automático |
+| `GET /api/recordings?channel=&date=` | Sesión | Busca clips grabados de un día |
+| `POST /api/playback` | Sesión | Inicia una reproducción temporal (`speed` 1/2/4/8) |
+| `POST /api/playback/stop` | Sesión | Detiene y libera una reproducción |
+| `POST /api/download/prepare` | Sesión | Valida canal/fecha/intervalo y emite un token de descarga MP4 de un solo uso |
+| `GET /api/download?token=…` | Sesión | Sirve el MP4 generado |
+
+Los `POST` deben incluir `X-Requested-With: ivms-web` y una cabecera `Origin`
+coherente.
+
+## Notas de compatibilidad
+
+- Desarrollado contra grabadores DVR/NVR compatibles con Hikvision que exponen
+  ISAPI sobre HTTP Digest y pistas RTSP; se admiten canales analógicos y
+  canales IP InputProxy.
+- El equipo puede devolver `size="0"` en algunas listas XML y publicar canales
+  con claves distintas (`videoInputEnabled`/`resDesc`); el parser acepta esas
+  variantes.
+- Los canales InputProxy pueden no ofrecer instantánea por ISAPI (`400 Invalid
+  XML Content`); en ese caso la interfaz usa directamente el vídeo RTSP.
+- El vídeo es H.264 sin audio. La reproducción MSE requiere desactivar el
+  cifrado de transmisión en el grabador; la reproducción de H.265 en el
+  navegador no está implementada.
+- Las horas de grabación usan el reloj del grabador (devueltas con una `Z`
+  literal) sin conversión de zona horaria.
+- El grabador corta las sesiones RTSP largas tras unos 200 s de contenido; la
+  exportación MP4 lo evita con tramos de 180 s y un watchdog de 15 s sin
+  paquetes, con la descarga MPEG-PS como respaldo cuando hace falta.
+
+## Créditos y aviso de IA
+
+- **Autor y responsable:** Teksuox ([@teksuox](https://github.com/teksuox)).
+- **Hecho con IA:** el código y la documentación se crearon con asistencia de
+  IA (agente de programación OpenCode, modelo DeepSeek V4.1 Flash), bajo la
+  dirección y revisión del autor. El contenido generado por IA puede contener
+  errores; revísalo antes de confiar en él.
+- **go2rtc:** sidecar opcional de vídeo en vivo de AlexxIT y colaboradores, con
+  licencia MIT. No se incluye en el repositorio fuente; los paquetes de release
+  de Linux sí lo incluyen junto con su texto de licencia
+  (`LICENSE-go2rtc.txt`).
+- **Dependencias de Rust:** consulta [`ivms-rs/Cargo.lock`](ivms-rs/Cargo.lock);
+  cada crate conserva su propia licencia.
+- **Marcas:** Hikvision, iVMS-4200 y otros nombres de productos son marcas de
+  sus respectivos propietarios. Este proyecto es independiente y no está
+  afiliado, respaldado ni patrocinado por Hikvision. Aquí no se distribuyen
+  binarios, SDK ni código fuente propietario de Hikvision; los nombres de
+  endpoints ISAPI se usan solo para interoperabilidad.
+
+Eres responsable de cumplir las leyes aplicables, la normativa de privacidad y
+las condiciones de los equipos al usar el software. Consulta [CREDITS.md](CREDITS.md)
+para los avisos y descargos completos. Esto no constituye asesoramiento
+jurídico.
+
+## Licencia
+
+[MIT](LICENSE) — gratis y de código abierto, incluido el uso comercial. Puedes
+usar, copiar, modificar y distribuir el software siempre que conserves el aviso
+de copyright y permiso de [LICENSE](LICENSE). El software se ofrece "tal cual",
+sin garantías ni responsabilidad, según la licencia.
+
+go2rtc es un proyecto independiente con su propia licencia MIT. Cuando se
+distribuye dentro de un paquete de release va acompañado de su texto de
+licencia; el resto de componentes de terceros conservan sus respectivas
+licencias. Consulta [CREDITS.md](CREDITS.md) para créditos, aviso de IA, marcas
+y avisos legales.

@@ -1,0 +1,144 @@
+ivms-web 0.1.0 — dashboard local para NVR Hikvision
+====================================================
+
+Arranque
+--------
+  ivms-web.exe --config "%LOCALAPPDATA%\ivms-web\config.json"
+
+El navegador se abre solo en http://127.0.0.1:8099/ . Al iniciar sesión
+se lanza automáticamente (si no desmarcaste esa tarea al instalar).
+
+No hay ventana de consola: el programa vive en el área de notificaciones
+(junto al reloj), con su icono. Un clic lo abre en el navegador; clic
+derecho → «Abrir panel» o «Salir» (detiene el programa). Los mensajes de
+arranque y los errores quedan en
+%LOCALAPPDATA%\ivms-web\ivms-web.log (en la terminal no sale nada).
+
+Acceso al panel
+---------------
+El panel pide una contraseña propia, distinta de la del NVR. Se guarda como
+hash Argon2id (no se puede recuperar) y la sesión dura 30 días por navegador.
+El botón "Salir" de la cabecera la cierra.
+
+La primera vez que se abre (o si no se definió al instalar) la página pide
+crear la contraseña, con un mínimo de 8 caracteres.
+
+Configuración desde el panel
+----------------------------
+La pestaña "⚙ Configuración" (también en http://127.0.0.1:8099/settings)
+permite cambiar los datos del NVR sin editar ficheros:
+
+  - IP o nombre, puerto HTTP, usuario y contraseña del NVR. Antes de guardar
+    se prueba la conexión real; si falla, no se cambia nada. La contraseña
+    nunca se muestra ni vuelve al navegador: dejarla vacía conserva la actual
+    y una nueva se cifra con DPAPI en credentials.dat. El cambio se aplica en
+    caliente, sin reiniciar.
+  - Inicio automático con Windows: marca o desmarca "Iniciar al abrir sesión".
+    Crea o quita el acceso directo ivms-web.lnk de tu carpeta Inicio.
+  - Cambiar la contraseña del panel: pide la actual, guarda el hash Argon2id
+    de la nueva y cierra las sesiones de otros navegadores.
+  - Acceso y almacenamiento: indica si el panel escucha solo en este equipo
+    (127.0.0.1) o en red, y dónde se cifra la contraseña del NVR.
+
+Pantalla completa (solo cámaras)
+--------------------------------
+El botón "⛶ Pantalla completa" de las pestañas Cámaras y Muro (o la
+tecla F) deja únicamente las cámaras a toda la pantalla, sin cabecera ni
+barras. Se sale con Esc o con el botón "✕ Salir" de la esquina. La vista
+grande de una cámara y el reproductor de grabaciones tienen su propio
+botón ⛶ para ver solo el vídeo.
+
+Muro personalizable
+-------------------
+En la pestaña Muro, el botón "✎ A medida" abre un editor para elegir
+filas y columnas (de 1 a 4 de cada una) y colocar una cámara en cada
+casilla: arrastra una cámara de la lista a una casilla, o pulsa la cámara
+y luego la casilla; arrastra una casilla ocupada a otra para
+intercambiarlas. "Aplicar al muro" guarda el diseño en este navegador y
+se puede volver a editar cuando quieras. Los botones de diseño de la
+barra siguen funcionando como plantillas rápidas.
+
+Grabaciones
+-----------
+La pestaña "🎞 Grabaciones" muestra lo grabado por el NVR en un día:
+
+  - elige canal, día (‹ › / Hoy) y mira la línea de tiempo;
+  - rueda del ratón sobre la línea: zoom de 24 h a 1 min, anclado al cursor;
+  - arrastra la línea para moverte; botones − / + / 24 h;
+  - velocidad x1 / x2 / x4 / x8 con los botones del reproductor;
+  - haz clic en una franja o en un clip de la lista para reproducirlo;
+  - controles: ⏪ 30 s, ⏩ 30 s, clip anterior/siguiente, pausa y ⏹;
+  - las horas son las del NVR (no se convierten a la hora de Windows);
+  - la reproducción no lleva audio; para guardar un fichero usa ⤓ Guardar.
+
+Guardar vídeo (MP4)
+-------------------
+El botón "⤓ Guardar" de la pestaña de grabaciones guarda un intervalo en
+MP4 (H.264, sin sonido), con nombre CH<canal>_<AAAAMMDD>_<HHMMSS>-<HHMMSS>.mp4:
+
+  - elige canal, día y horas desde/hasta; el diálogo muestra lo pedido
+    frente a lo grabado en ese intervalo;
+  - se lee del NVR a 8x, así que tarda aproximadamente 1/8 de la duración
+    pedida (más los cambios de tramo/clip), y el navegador va recibiendo
+    el MP4 mientras se genera;
+  - si el intervalo cruza varios clips del NVR, se unen en un solo MP4;
+  - máximo 12 horas por guardado y 2 guardados a la vez.
+
+Las velocidades son reales: el NVR entrega la grabación acelerada y el
+navegador la consume al mismo ritmo. Se permiten hasta 3 reproducciones a la
+vez; las olvidadas se liberan solas a las 6 horas. Las credenciales del NVR
+nunca llegan al navegador: el servidor abre el RTSP de grabación y lo sirve
+como vídeo MSE.
+
+Datos guardados
+---------------
+  %LOCALAPPDATA%\ivms-web\config.json             IP, puerto y usuario del NVR
+  %LOCALAPPDATA%\ivms-web\credentials.dat         contraseña del NVR cifrada con
+                                                  DPAPI (solo la lee tu usuario)
+  %LOCALAPPDATA%\ivms-web\auth.json               hash Argon2id del panel y
+                                                  secreto de las sesiones
+  %LOCALAPPDATA%\ivms-web\ivms-web-state.json     cámaras ocultas y orden
+  %LOCALAPPDATA%\ivms-web\setup.ini               datos para el instalador
+  %LOCALAPPDATA%\ivms-web\ivms-web.log            registro (arranque y errores)
+  %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk
+                                                  inicio automático (opcional)
+
+Cambiar las contraseñas o el equipo
+-----------------------------------
+Lo más cómodo es la pestaña "⚙ Configuración" del panel: permite cambiar IP,
+puerto, usuario y contraseña del NVR (probando la conexión antes de guardar) y
+la contraseña del panel, sin reinstalar.
+
+También puedes volver a ejecutar el instalador. Deja las contraseñas en blanco
+para conservar las actuales, o escribe una nueva para reemplazarlas.
+
+O hacerlo a mano (las contraseñas se leen por stdin, nunca por la línea de
+comandos):
+
+  echo MI_CLAVE_NVR   | ivms-web.exe --save-credentials
+  echo MI_CLAVE_PANEL | ivms-web.exe --set-panel-password
+
+Acceso desde otros equipos (LAN o VPN)
+--------------------------------------
+La pestaña "⚙ Configuración" indica el modo de acceso actual. Por defecto
+escucha solo en 127.0.0.1: nadie de la red puede conectarse. Para abrirlo en
+la LAN o por una VPN, en config.json cambia
+
+  "listen":"127.0.0.1"   ->   "listen":"0.0.0.0"
+
+y reinicia ivms-web. Entonces:
+
+  - el panel y el vídeo siguen pidiendo la contraseña del panel;
+  - go2rtc continúa en 127.0.0.1 y el WebSocket pasa por un relay autenticado
+    en el puerto del panel + 1 (8099 + 1 = 8100), que exige la misma cookie;
+  - hay que permitir en el Firewall de Windows los puertos 8099 y 8100.
+
+Aviso: el panel habla HTTP sin cifrar. En una red de confianza es aceptable,
+pero si vas a salir a internet usa una VPN (WireGuard/Tailscale) o ponlo
+detrás de un proxy con HTTPS (Caddy/nginx). Sin HTTPS, la contraseña viaja
+en claro por la red.
+
+Desinstalar
+-----------
+Configuración > Aplicaciones > ivms-web. El desinstalador pregunta si quieres
+borrar también la configuración y las contraseñas guardadas.
