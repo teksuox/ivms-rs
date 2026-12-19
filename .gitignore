@@ -12,6 +12,10 @@ tools/
 # Local dashboard state
 ivms-rs/ivms-web-state.json
 
+# Local vision settings and Telegram bot token (never commit secrets)
+vision.json
+telegram.token
+
 # Local test artifacts (snapshots, screenshots)
 ivms-rs/.preview/
 

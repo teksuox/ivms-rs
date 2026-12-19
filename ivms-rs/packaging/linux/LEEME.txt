@@ -1,10 +1,12 @@
-ivms-web 0.1.0 — instalación en Linux
+ivms-web 0.2.0 — instalación en Linux
 =====================================
 
 Contenido
 ---------
   ivms-web      binario del dashboard
   go2rtc        sidecar para vídeo MSE
+  libonnxruntime.so  runtime para la detección de personas
+  assets/vision/yolox_nano.onnx  modelo de detección de personas
   ivms-web.png  icono del programa (256x256)
   ivms-web.svg  icono del programa (vectorial)
   install.sh    instalador por usuario (pregunta los datos una sola vez)
@@ -68,6 +70,31 @@ permite cambiar los datos del NVR sin editar ficheros:
     (127.0.0.1) o en red (con el puerto del relay de vídeo), y dónde se cifra
     la contraseña del NVR.
 
+Detección de personas, horario y Telegram
+-----------------------------------------
+La pestaña "Detección" (también en http://127.0.0.1:8099/vision) analiza
+todas las cámaras con vídeo mediante YOLOX-Nano y ONNX Runtime, ya incluidos
+en el paquete (no hace falta Python ni instalar nada más). Muestra las cajas
+de las personas detectadas y avisa cuando el número de cámaras distintas
+(3 por defecto) llega a la meta.
+
+  - Horario automático: activa "Activar por horario", elige desde/hasta y los
+    días de la semana y pulsa "Guardar horario". El servicio arranca y para la
+    monitorización aunque cierres el navegador. Los tramos que cruzan medianoche
+    (por ejemplo 22:00-06:00) funcionan; si pulsas "Detener" a mano, no vuelve
+    a arrancar hasta la siguiente entrada del horario.
+  - Avisos por Telegram: crea un bot con @BotFather (/newbot) y copia el
+    token; envía /start a tu bot y obtén tu Chat ID (por ejemplo con
+    @userinfobot). En el panel escribe el Chat ID, el enfriamiento y el token,
+    activa "Enviar avisos", pulsa "Guardar Telegram" y luego "Enviar prueba".
+    Cuando una cámara detecta una persona recibes una foto con las cajas rojas;
+    si varias cámaras detectan a la vez llegan juntas en un mismo álbum.
+  - El token se guarda en telegram.token con permisos 0600 (solo tu cuenta),
+    aparte de vision.json, y no se vuelve a mostrar ni se escribe en el
+    registro. Activar Telegram sube capturas de las cámaras a los servidores de
+    Telegram; hazlo solo si tienes base legal e informas a las personas
+    afectadas según tu normativa.
+
 Grabaciones
 -----------
 La pestaña "🎞 Grabaciones" muestra lo grabado por el NVR en un día:
@@ -104,11 +131,15 @@ Dónde queda todo (en tu cuenta)
 -------------------------------
   ~/.local/share/ivms-web/ivms-web        binario
   ~/.local/share/ivms-web/go2rtc          sidecar
+  ~/.local/share/ivms-web/libonnxruntime.so  runtime de visión
+  ~/.local/share/ivms-web/assets/vision/yolox_nano.onnx  modelo de visión
   ~/.local/bin/ivms-web                   enlace al binario
   ~/.config/ivms-web/config.json          IP, puerto, usuario y puerto web
   ~/.config/ivms-web/ivms-web.cred        contraseña del NVR cifrada
   ~/.config/ivms-web/password             respaldo 0600 sin systemd-creds
   ~/.config/ivms-web/auth.json            hash del panel y secreto de sesiones
+  ~/.config/ivms-web/vision.json          horario y ajustes de Telegram (sin token)
+  ~/.config/ivms-web/telegram.token       token del bot (0600, solo tu cuenta)
   ~/.config/systemd/user/ivms-web.service servicio de usuario
   ~/.local/share/applications/ivms-web.desktop  acceso en el menú
   ~/.local/share/icons/hicolor/.../apps/ivms-web.*  icono

@@ -4,7 +4,7 @@
 ; del panel (independiente de la del NVR) que se guarda como hash Argon2id.
 
 #define MyAppName "ivms-web"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "ivms-rs"
 #define MyAppExeName "ivms-web.exe"
 #define MyDataDir "{localappdata}\ivms-web"
@@ -46,6 +46,10 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 Source: "..\..\target\release\ivms-web.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\ivms-web\src\assets\ivms-web.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\tools\go2rtc\go2rtc_windows_amd64.exe"; DestDir: "{app}"; DestName: "go2rtc.exe"; Flags: ignoreversion
+Source: "..\..\..\tools\vision\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\..\tools\vision\yolox_nano.onnx"; DestDir: "{app}\assets\vision"; Flags: ignoreversion
+Source: "..\..\..\tools\vision\LICENSE-YOLOX.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\..\tools\vision\LICENSE-onnxruntime.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\..\..\CREDITS.md"; DestDir: "{app}"; Flags: ignoreversion

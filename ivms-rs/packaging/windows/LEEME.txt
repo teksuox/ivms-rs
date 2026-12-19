@@ -1,4 +1,4 @@
-ivms-web 0.1.0 — dashboard local para NVR Hikvision
+ivms-web 0.2.0 — dashboard local para NVR Hikvision
 ====================================================
 
 Arranque
@@ -39,6 +39,31 @@ permite cambiar los datos del NVR sin editar ficheros:
     de la nueva y cierra las sesiones de otros navegadores.
   - Acceso y almacenamiento: indica si el panel escucha solo en este equipo
     (127.0.0.1) o en red, y dónde se cifra la contraseña del NVR.
+
+Detección de personas, horario y Telegram
+-----------------------------------------
+La pestaña "Detección" (también en http://127.0.0.1:8099/vision) analiza
+todas las cámaras con vídeo mediante YOLOX-Nano y ONNX Runtime, que ya van
+incluidos en la instalación (no hace falta Python ni instalar nada más).
+Muestra las cajas de las personas detectadas y avisa cuando el número de
+cámaras distintas (3 por defecto) llega a la meta.
+
+  - Horario automático: activa "Activar por horario", elige desde/hasta y los
+    días de la semana y pulsa "Guardar horario". El servidor arranca y para la
+    monitorización aunque cierres el navegador. Los tramos que cruzan
+    medianoche (por ejemplo 22:00-06:00) funcionan; si pulsas "Detener" a mano,
+    no vuelve a arrancar hasta la siguiente entrada del horario.
+  - Avisos por Telegram: crea un bot con @BotFather (/newbot) y copia el
+    token; envía /start a tu bot y obtén tu Chat ID (por ejemplo con
+    @userinfobot). En el panel escribe el Chat ID, el enfriamiento y el token,
+    activa "Enviar avisos", pulsa "Guardar Telegram" y luego "Enviar prueba".
+    Cuando una cámara detecta una persona recibes una foto con las cajas rojas;
+    si varias cámaras detectan a la vez llegan juntas en un mismo álbum.
+  - El token se guarda cifrado con DPAPI en telegram.token (solo tu usuario),
+    aparte de vision.json, y no se vuelve a mostrar ni se escribe en el
+    registro. Activar Telegram sube capturas de las cámaras a los servidores de
+    Telegram; hazlo solo si tienes base legal e informas a las personas
+    afectadas según tu normativa.
 
 Pantalla completa (solo cámaras)
 --------------------------------
@@ -98,6 +123,10 @@ Datos guardados
   %LOCALAPPDATA%\ivms-web\auth.json               hash Argon2id del panel y
                                                   secreto de las sesiones
   %LOCALAPPDATA%\ivms-web\ivms-web-state.json     cámaras ocultas y orden
+  %LOCALAPPDATA%\ivms-web\vision.json             horario y ajustes de Telegram
+                                                  (nunca guarda el token)
+  %LOCALAPPDATA%\ivms-web\telegram.token          token del bot cifrado con DPAPI
+                                                  (solo lo lee tu usuario)
   %LOCALAPPDATA%\ivms-web\setup.ini               datos para el instalador
   %LOCALAPPDATA%\ivms-web\ivms-web.log            registro (arranque y errores)
   %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk

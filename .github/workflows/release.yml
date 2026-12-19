@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GO2RTC_VERSION: v1.11.0
+      YOLOX_VERSION: 0.1.1rc0
+      ONNXRUNTIME_VERSION: 1.31.1
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -42,6 +44,21 @@ jobs:
           chmod +x tools/go2rtc/go2rtc_linux_amd64
           head -n 3 tools/go2rtc/LICENSE
 
+      - name: Download YOLOX-Nano model and ONNX Runtime
+        run: |
+          mkdir -p tools/vision
+          curl -fsSL -o tools/vision/yolox_nano.onnx \
+            "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/${YOLOX_VERSION}/yolox_nano.onnx"
+          curl -fsSL -o tools/vision/LICENSE-YOLOX.txt \
+            "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/${YOLOX_VERSION}/LICENSE"
+          curl -fsSL -o ort.tgz \
+            "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"
+          tar -xzf ort.tgz
+          cp "onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}/lib/libonnxruntime.so.${ONNXRUNTIME_VERSION}" tools/vision/libonnxruntime.so
+          cp "onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}/LICENSE" tools/vision/LICENSE-onnxruntime.txt
+          rm -rf ort.tgz "onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}"
+          ls -lh tools/vision
+
       - name: Test workspace
         run: cargo test --manifest-path ivms-rs/Cargo.toml --workspace
 
@@ -65,6 +82,8 @@ jobs:
     runs-on: windows-latest
     env:
       GO2RTC_VERSION: v1.11.0
+      YOLOX_VERSION: 0.1.1rc0
+      ONNXRUNTIME_VERSION: 1.31.1
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -98,6 +117,21 @@ jobs:
           Invoke-WebRequest -Uri $licUrl -OutFile tools/go2rtc/LICENSE
           Get-Content tools/go2rtc/LICENSE -TotalCount 3
 
+      - name: Download YOLOX-Nano model and ONNX Runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tools/vision | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/$env:YOLOX_VERSION/yolox_nano.onnx" -OutFile tools/vision/yolox_nano.onnx
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/$env:YOLOX_VERSION/LICENSE" -OutFile tools/vision/LICENSE-YOLOX.txt
+          $ortUrl = "https://github.com/microsoft/onnxruntime/releases/download/v$env:ONNXRUNTIME_VERSION/onnxruntime-win-x64-$env:ONNXRUNTIME_VERSION.zip"
+          Invoke-WebRequest -Uri $ortUrl -OutFile onnxruntime.zip
+          Expand-Archive -Path onnxruntime.zip -DestinationPath ort -Force
+          $ortDir = Join-Path 'ort' "onnxruntime-win-x64-$env:ONNXRUNTIME_VERSION"
+          Copy-Item (Join-Path $ortDir 'lib\onnxruntime.dll') tools/vision/onnxruntime.dll
+          Copy-Item (Join-Path $ortDir 'LICENSE') tools/vision/LICENSE-onnxruntime.txt
+          Remove-Item -Recurse -Force ort, onnxruntime.zip
+          Get-ChildItem tools/vision | Format-Table Name,Length
+
       - name: Test workspace
         run: cargo test --manifest-path ivms-rs/Cargo.toml --workspace
 
@@ -106,9 +140,9 @@ jobs:
         run: |
           Set-Location ivms-rs
           ./packaging/windows/build-installer.ps1
-          $exePath = "dist/windows/ivms-web-setup-0.1.0.exe"
+          $exePath = "dist/windows/ivms-web-setup-0.2.0.exe"
           $hash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
-          "$hash  ivms-web-setup-0.1.0.exe" | Set-Content "$exePath.sha256" -Encoding ascii
+          "$hash  ivms-web-setup-0.2.0.exe" | Set-Content "$exePath.sha256" -Encoding ascii
           Get-Content "$exePath.sha256"
 
       - name: Upload Windows artifact
@@ -116,8 +150,8 @@ jobs:
         with:
           name: ivms-web-windows-amd64
           path: |
-            ivms-rs/dist/windows/ivms-web-setup-0.1.0.exe
-            ivms-rs/dist/windows/ivms-web-setup-0.1.0.exe.sha256
+            ivms-rs/dist/windows/ivms-web-setup-0.2.0.exe
+            ivms-rs/dist/windows/ivms-web-setup-0.2.0.exe.sha256
           if-no-files-found: error
 
   release:

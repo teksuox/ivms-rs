@@ -14,13 +14,20 @@ ivms-core = { path = "../ivms-core" }
 tiny_http = "0.12"
 serde_json = "1"
 clap = { version = "4", features = ["derive", "env"] }
-reqwest = { version = "0.12", features = ["blocking", "json"] }
+reqwest = { version = "0.12", features = ["blocking", "json", "multipart"] }
+# Hora local para la programación horaria (sin dependencias del sistema).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # Autenticación del panel: hash Argon2id y sesiones HMAC-SHA256.
 argon2 = "0.5"
 hmac = "0.12"
 sha2 = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
+
+# Detección de personas: YOLOX-Nano (ONNX) con ONNX Runtime cargado en
+# dinámico (la DLL/SO se empaqueta aparte; el crate no enlaza nada al compilar).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 # DPAPI: la contraseña del NVR se guarda cifrada para el usuario de Windows.
 [target.'cfg(windows)'.dependencies]

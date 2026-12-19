@@ -25,6 +25,8 @@ die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -ne 0 ] || die "ejecútalo como tu usuario normal, sin sudo: ./install.sh (instala en tu cuenta, como el de Windows)"
 [ -f "$HERE/$APP" ] || die "no encuentro el binario '$APP' junto a este script"
 [ -f "$HERE/go2rtc" ] || die "no encuentro 'go2rtc' junto a este script"
+[ -f "$HERE/libonnxruntime.so" ] || die "no encuentro 'libonnxruntime.so' junto a este script"
+[ -f "$HERE/assets/vision/yolox_nano.onnx" ] || die "no encuentro el modelo en assets/vision/yolox_nano.onnx"
 command -v systemctl >/dev/null 2>&1 || die "se necesita systemd"
 
 ini_get() {
@@ -129,6 +131,9 @@ say "Instalando binarios e icono"
 install -d -m 0755 "$PREFIX"
 install -m 0755 "$HERE/$APP" "$PREFIX/$APP"
 install -m 0755 "$HERE/go2rtc" "$PREFIX/go2rtc"
+install -m 0755 "$HERE/libonnxruntime.so" "$PREFIX/libonnxruntime.so"
+install -d -m 0755 "$PREFIX/assets/vision"
+install -m 0644 "$HERE/assets/vision/yolox_nano.onnx" "$PREFIX/assets/vision/yolox_nano.onnx"
 
 install -d -m 0755 "$HOME/.local/bin"
 ln -sf "$PREFIX/$APP" "$HOME/.local/bin/$APP"
@@ -250,6 +255,8 @@ install -m 0644 "$HERE/LEEME.txt" "$PREFIX/LEEME.txt" 2>/dev/null || true
 install -m 0644 "$HERE/LICENSE" "$PREFIX/LICENSE" 2>/dev/null || true
 install -m 0644 "$HERE/CREDITS.md" "$PREFIX/CREDITS.md" 2>/dev/null || true
 install -m 0644 "$HERE/LICENSE-go2rtc.txt" "$PREFIX/LICENSE-go2rtc.txt" 2>/dev/null || true
+install -m 0644 "$HERE/LICENSE-YOLOX.txt" "$PREFIX/LICENSE-YOLOX.txt" 2>/dev/null || true
+install -m 0644 "$HERE/LICENSE-onnxruntime.txt" "$PREFIX/LICENSE-onnxruntime.txt" 2>/dev/null || true
 
 # Opcional: que siga tras cerrar sesión (el icono vuelve al entrar).
 if [ "$LINGER" -eq 1 ]; then

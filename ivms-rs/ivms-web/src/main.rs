@@ -18,6 +18,8 @@ mod export;
 mod go2rtc;
 mod relay;
 mod speed;
+mod telegram;
+mod vision;
 #[cfg(windows)]
 mod tray;
 #[cfg(target_os = "linux")]
@@ -48,6 +50,9 @@ const INDEX: &str = include_str!("index.html");
 
 /// Página de acceso (también embebida).
 const LOGIN: &str = include_str!("login.html");
+
+/// Página de prueba de detección de personas (embebida, sin CDN).
+const VISION_PAGE: &str = include_str!("vision.html");
 
 /// Icono del programa: el mismo `.ico` va incrustado en el EXE de Windows
 /// (ver `build.rs`) y aquí se sirve como favicon del panel.
@@ -194,6 +199,8 @@ struct Ctx {
     config: Mutex<UiState>,
     cache: Mutex<Option<(Instant, Value)>>,
     snapshots: Mutex<HashMap<u32, (Instant, Vec<u8>)>>,
+    /// Motor de detección de personas (YOLOX-Nano + ONNX Runtime).
+    vision: Arc<vision::Vision>,
     /// Canal lógico → track de grabación (101, 901…); se refresca cada 2 min.
     tracks: Mutex<Option<(Instant, Vec<(String, u32)>)>>,
     /// Reproducciones temporales registradas en go2rtc y su antigüedad.
@@ -694,6 +701,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(std::env::temp_dir),
     };
 
+    let vision_dir = config_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let vision_engine = Arc::new(vision::Vision::new(vision_dir));
     let ctx = Arc::new(Ctx {
         nvr: Mutex::new(Nvr {
             host,
@@ -705,6 +718,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         config: Mutex::new(UiState::load()),
         cache: Mutex::new(None),
         snapshots: Mutex::new(HashMap::new()),
+        vision: Arc::clone(&vision_engine),
         tracks: Mutex::new(None),
         playbacks: Mutex::new(Vec::new()),
         go2rtc: Mutex::new(go2rtc),
@@ -722,6 +736,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         insecure: cli.insecure,
         launch,
     });
+
+    // Programador horario: arranca y para la monitorización según el horario
+    // guardado en vision.json, aunque nadie tenga abierta la página /vision.
+    vision::spawn_scheduler(Arc::clone(&ctx.vision), Arc::downgrade(&ctx));
+
+    // Prueba en vivo: si IVMS_VISION_AUTOSTART=1, arranca el detector con
+    // todas las cámaras con vídeo en cuanto el servidor queda disponible.
+    // Solo se usa en pruebas controladas; en uso normal se inicia desde /vision.
+    let vision_autostart = std::env::var("IVMS_VISION_AUTOSTART")
+        .map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    if vision_autostart {
+        let nvr = ctx.nvr.lock().unwrap().clone();
+        match ctx.vision.start(nvr, 3) {
+            Ok(()) => log_line("visión: prueba iniciada automáticamente (IVMS_VISION_AUTOSTART)"),
+            Err(e) => log_line(&format!("visión: no se pudo iniciar automáticamente: {e}")),
+        }
+    }
 
     // Una petición por hilo: las descargas de grabaciones duran minutos y no
     // deben congelar el resto del panel. Sin log por petición: en la bandeja
@@ -745,7 +777,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(target_os = "linux")]
         tray_linux::run(&url);
 
-        // Salida desde la bandeja: se para go2rtc antes de terminar.
+        // Salida desde la bandeja: se para la visión y go2rtc antes de terminar.
+        ctx.vision.stop();
         if let Ok(mut g) = ctx.go2rtc.lock() {
             if let Some(g) = g.as_mut() {
                 g.shutdown();
@@ -1115,6 +1148,93 @@ fn handle(mut request: Request, ctx: &Ctx) {
         (Method::Get, "/wall") => html(INDEX.to_string()),
         // Página de configuración enlazable directamente.
         (Method::Get, "/settings") => html(INDEX.to_string()),
+
+        // Prueba de detección de personas (YOLOX-Nano + ONNX Runtime).
+        (Method::Get, "/vision") => html(VISION_PAGE.to_string()),
+
+        (Method::Get, "/api/vision/state") => json_response(ctx.vision.status()),
+
+        (Method::Get, "/api/vision/config") => json_response(ctx.vision.config_json()),
+
+        (Method::Post, "/api/vision/schedule") => {
+            let body = read_body(&mut request);
+            let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let enabled = v.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+            let start = v.get("start").and_then(Value::as_str).unwrap_or("");
+            let end = v.get("end").and_then(Value::as_str).unwrap_or("");
+            let mut days = [false; 7];
+            if let Some(list) = v.get("days").and_then(Value::as_array) {
+                for (i, d) in list.iter().take(7).enumerate() {
+                    days[i] = d.as_bool().unwrap_or(false);
+                }
+            }
+            match ctx.vision.set_schedule(enabled, start, end, days) {
+                Ok(cfg) => json_response(cfg),
+                Err(e) => json_error(400, &e),
+            }
+        }
+
+        (Method::Post, "/api/vision/telegram") => {
+            let body = read_body(&mut request);
+            let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let enabled = v.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+            let chat_id = v.get("chatId").and_then(Value::as_str).unwrap_or("");
+            let cooldown = v
+                .get("cooldownSecs")
+                .and_then(Value::as_u64)
+                .unwrap_or(60);
+            let token = v
+                .get("token")
+                .and_then(Value::as_str)
+                .map(String::from);
+            let clear_token = v
+                .get("clearToken")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            match ctx
+                .vision
+                .set_telegram(enabled, chat_id, cooldown, token, clear_token)
+            {
+                Ok(cfg) => json_response(cfg),
+                Err(e) => json_error(400, &e),
+            }
+        }
+
+        (Method::Post, "/api/vision/telegram/test") => match ctx.vision.telegram_test() {
+            Ok(v) => json_response(v),
+            Err(e) => json_error(400, &e),
+        },
+
+        (Method::Post, "/api/vision/start") => {
+            let body = read_body(&mut request);
+            let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let required = v
+                .get("required")
+                .and_then(Value::as_u64)
+                .unwrap_or(3)
+                .clamp(1, 16) as usize;
+            let nvr = ctx.nvr.lock().unwrap().clone();
+            match ctx.vision.start(nvr, required) {
+                Ok(()) => json_response(ctx.vision.status()),
+                Err(e) => json_error(500, &e),
+            }
+        }
+
+        (Method::Post, "/api/vision/stop") => {
+            ctx.vision.stop();
+            json_response(ctx.vision.status())
+        }
+
+        (Method::Get, "/api/vision/image") => {
+            match query_param(&query, "id").and_then(|id| ctx.vision.image(&id)) {
+                Some(bytes) => {
+                    let mut r = bytes_response(200, "image/jpeg", bytes);
+                    r.add_header(no_cache());
+                    r
+                }
+                None => text_response(404, "sin captura"),
+            }
+        }
 
         // Miniatura JPEG real del canal: respaldo del vídeo en vivo y
         // detector de los canales "NO VIDEO" (no pasa por el cifrado).

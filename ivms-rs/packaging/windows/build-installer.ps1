@@ -12,10 +12,19 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repo = (Resolve-Path (Join-Path $here '..\..')).Path
 $root = (Resolve-Path (Join-Path $repo '..')).Path
-
-$go2rtc = Join-Path $root 'tools\go2rtc\go2rtc_windows_amd64.exe'
-if (-not (Test-Path $go2rtc)) {
-    throw "No encuentro go2rtc en $go2rtc"
+$vision = Join-Path $root 'tools\vision'
+$requiredFiles = @(
+    (Join-Path $root 'tools\go2rtc\go2rtc_windows_amd64.exe'),
+    (Join-Path $root 'tools\go2rtc\LICENSE'),
+    (Join-Path $vision 'yolox_nano.onnx'),
+    (Join-Path $vision 'onnxruntime.dll'),
+    (Join-Path $vision 'LICENSE-YOLOX.txt'),
+    (Join-Path $vision 'LICENSE-onnxruntime.txt')
+)
+foreach ($f in $requiredFiles) {
+    if (-not (Test-Path $f)) {
+        throw "No encuentro $f (consulta la seccion de requisitos del README)"
+    }
 }
 
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:LOCALAPPDATA\Programs\mingw64\bin;$env:PATH"
@@ -47,7 +56,7 @@ if (-not $iscc) {
 & $iscc (Join-Path $here 'ivms-web.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC falló con código $LASTEXITCODE" }
 
-$out = Join-Path $repo 'dist\windows\ivms-web-setup-0.1.0.exe'
+$out = Join-Path $repo 'dist\windows\ivms-web-setup-0.2.0.exe'
 if (-not (Test-Path $out)) { throw "ISCC terminó pero no encuentro $out" }
 
 Write-Host ""

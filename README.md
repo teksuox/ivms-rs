@@ -30,6 +30,15 @@ without the proprietary HCNetSDK/PlayCtrl libraries.
   - customizable camera wall with preset layouts and a custom grid;
   - recordings timeline with zoom from 24 h down to 1 min, real **x1/x2/x4/x8**
     playback, and **MP4 export** at 8× speed;
+  - **person detection** at `/vision` with a YOLOX-Nano ONNX model
+    (Apache-2.0) running in-process through ONNX Runtime in Rust (`ort`, no
+    Python and no Ultralytics/AGPL code), analyzing every working camera and
+    drawing persons on each snapshot;
+  - **automatic schedule** (per weekday, overnight windows supported) that
+    starts and stops monitoring server-side even with no browser open;
+  - **Telegram alerts** with annotated JPEG screenshots, grouping cameras
+    that detect at the same time into one album and honoring a cooldown; the
+    bot token is stored encrypted separately from `vision.json`;
   - own dashboard password (Argon2id), signed session cookie, CSRF checks,
     and login throttling;
   - loopback-only by default, with optional LAN/VPN mode through an
@@ -60,8 +69,8 @@ without the proprietary HCNetSDK/PlayCtrl libraries.
         └── linux/             # build-package.sh, install.sh, uninstall.sh
 ```
 
-`ivms-web` embeds `index.html` and `login.html` with `include_str!`; there is
-no npm, bundler, or separate static server.
+`ivms-web` embeds `index.html`, `vision.html`, and `login.html` with
+`include_str!`; there is no npm, bundler, or separate static server.
 
 ## Requirements
 
@@ -73,14 +82,36 @@ no npm, bundler, or separate static server.
 - **Linux builds:** `build-essential`, `pkg-config`, and `libssl-dev` (for
   `reqwest`/`native-tls`).
 - **go2rtc:** not committed to this repository. Download a release for your
-  platform and place it at:
-  - Windows: `tools/go2rtc/go2rtc_windows_amd64.exe`
-  - Linux: `tools/go2rtc/go2rtc_linux_amd64`
+  platform and place it together with its license (`LICENSE`) at:
+  - Windows: `tools/go2rtc/go2rtc_windows_amd64.exe` and `tools/go2rtc/LICENSE`
+  - Linux: `tools/go2rtc/go2rtc_linux_amd64` and `tools/go2rtc/LICENSE`
 
   The `tools/` directory is ignored by Git. `ivms-web` also accepts an explicit
   path through `IVMS_GO2RTC`, looks next to the executable and in parent
   directories, and finally checks `PATH`. Without go2rtc, the dashboard still
   works with ISAPI JPEG snapshots only.
+- **Vision model and runtime (person detection):** not committed to the
+  repository. Release packages include them; for a local build place them at:
+  - Windows: `tools/vision/yolox_nano.onnx` and
+    `tools/vision/onnxruntime.dll`
+  - Linux: `tools/vision/yolox_nano.onnx` and
+    `tools/vision/libonnxruntime.so`
+
+  Also place their license texts at `tools/vision/LICENSE-YOLOX.txt` and
+  `tools/vision/LICENSE-onnxruntime.txt` (the installer/package scripts bundle
+  them). Sources used by CI:
+  - model: official YOLOX-Nano ONNX export, release `0.1.1rc0` —
+    <https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx>
+    (Apache-2.0; license from that tag's `LICENSE`);
+  - runtime: ONNX Runtime `1.31.1` (MIT) —
+    <https://github.com/microsoft/onnxruntime/releases/tag/v1.31.1>
+    (`onnxruntime-win-x64-1.31.1.zip` → `lib/onnxruntime.dll`; or
+    `onnxruntime-linux-x64-1.31.1.tgz` → `lib/libonnxruntime.so.1.31.1`,
+    copied as `libonnxruntime.so`; license is the archive's `LICENSE`).
+
+  `IVMS_VISION_MODEL` and `IVMS_VISION_RUNTIME` override the model/runtime
+  paths. The runtime is loaded dynamically; without these files the rest of
+  the dashboard still works, but `/vision` cannot load the model.
 - **Packaging extras:** Inno Setup 6 for the Windows installer.
 
 ## Build and test
@@ -176,6 +207,11 @@ characters), independent from the NVR password.
   (connection is tested before saving; password fields are never returned to
   the browser), toggle autostart, change the dashboard password, and inspect
   loopback/LAN mode and secret-storage status.
+- **Detección** (`/vision`) — YOLOX-Nano person detection on every camera with
+  video, bounding boxes and confidence on each snapshot, a loud visual/audio
+  alert when the configured number of distinct cameras (default 3) have
+  detected a person, plus the automatic schedule and Telegram panels described
+  below.
 - **Pantalla completa** — the fullscreen button in Cámaras/Muro (or the `F`
   key) shows only the cameras; `Esc` exits. The single-camera viewer and
   recordings player also have their own fullscreen button.
@@ -199,6 +235,47 @@ characters), independent from the NVR password.
   Authentication remains required; without credentials there is no ISAPI or
   RTSP access. Snapshots use ISAPI JPEG and are not affected by video stream
   encryption.
+
+### Person detection, schedule, and Telegram alerts
+
+- **How detection works:** `ivms-web` discovers the recorder channels that
+  have video, fetches an ISAPI JPEG snapshot per camera in parallel, and runs
+  the official YOLOX-Nano model locally through ONNX Runtime in Rust. Only the
+  `person` class is used (confidence ≥ 0.30, NMS IoU 0.45). The `/vision` page
+  polls `/api/vision/state`, draws the red boxes over each analyzed snapshot,
+  and alerts (banner, sound, and Spanish voice message) when the configured
+  number of distinct cameras has detected at least one person.
+- **Automatic schedule:** `vision.json` stores the window (`HH:MM`–`HH:MM`),
+  weekday checkboxes (Monday–Sunday), and an enabled flag. A server thread
+  (`ivms-vision-sched`) checks every 2 s and starts/stops monitoring even when
+  no browser is open. Overnight windows such as 22:00–06:00 work, and
+  `start == end` means all day; at least one weekday must be selected when the
+  schedule is enabled. Pressing **Detener** manually stops monitoring for the
+  rest of the current window; it resumes again at the next scheduled entry.
+- **Telegram alerts:**
+  1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and
+     copy the token it gives you.
+  2. Send `/start` to your bot, then get your numeric Chat ID (for example
+     from [@userinfobot](https://t.me/userinfobot); group chat IDs are
+     negative).
+  3. Open `/vision`, enter the Chat ID, cooldown, and bot token, enable alerts,
+     and click **Guardar Telegram**. The token is sent only to your local
+     loopback dashboard and stored separately in `telegram.token` (DPAPI on
+     Windows; `0600` file on Linux). It is never written to `vision.json`,
+     returned to the browser, or included in logs/errors.
+  4. Click **Enviar prueba** to receive a test photo. With monitoring running,
+     the first person detection on a camera starts an episode; a ~3.5 s burst
+     groups all cameras detecting at the same time into one `sendPhoto` or
+     `sendMediaGroup` (up to 10 cameras) with red boxes drawn on each JPEG and
+     a caption with time, cameras, and confidence. The same camera sends again
+     only after being clear for more than ~8 s, and global alerts respect the
+     cooldown (5–3600 s, default 60 s). Alerts are sent for any detected
+     camera, independently of the dashboard's 3-camera test goal.
+- **Privacy and legal notice:** detection runs locally, but enabling Telegram
+  uploads camera screenshots containing people to `api.telegram.org` (or to a
+  self-hosted Bot API base set with `IVMS_TELEGRAM_API`). Inform people where
+  required, protect access to the panel and bot, and comply with privacy,
+  surveillance, and data-protection laws in your jurisdiction.
 
 ## Security model
 
@@ -225,6 +302,12 @@ characters), independent from the NVR password.
 - **No TLS:** the dashboard speaks plain HTTP. Loopback is fine; for LAN use a
   trusted VPN, and for the internet put it behind an HTTPS reverse proxy
   (Caddy/nginx) or WireGuard/Tailscale. Do not expose port 8099 directly.
+- **Telegram token and snapshots:** the bot token lives in `telegram.token`
+  (DPAPI on Windows, mode `0600` on Linux), separate from `vision.json`, and is
+  write-only from the UI, redacted from API errors, state, and logs. Telegram
+  screenshots are generated server-side and sent only when alerts are enabled.
+  As with the NVR password, an attacker who already controls your OS account
+  could read the decrypted token or camera images.
 
 ## Configuration and data locations
 
@@ -251,35 +334,42 @@ Windows; systemd credential or `password` file on Linux).
 | `IVMS_WEB_PORT` | Dashboard port (default `8099`) |
 | `IVMS_NO_BROWSER` | Do not open the browser automatically |
 | `IVMS_GO2RTC` | Explicit path to the go2rtc binary |
+| `IVMS_VISION_MODEL` | Explicit path to `yolox_nano.onnx` |
+| `IVMS_VISION_RUNTIME` | Explicit path to `onnxruntime.dll` or `libonnxruntime.so` |
+| `IVMS_VISION_AUTOSTART` | Test helper: `1` starts detection immediately at boot (ignores the schedule) |
+| `IVMS_TELEGRAM_API` | Override the Telegram Bot API base URL (self-hosted Bot API server or local tests) |
 
 ### File locations
 
 | Platform | Data |
 |---|---|
-| Windows | `%LOCALAPPDATA%\Programs\ivms-web\` — installed binaries |
-| Windows | `%LOCALAPPDATA%\ivms-web\` — `config.json`, `credentials.dat`, `auth.json`, `setup.ini`, `ivms-web-state.json`, `ivms-web.log` |
+| Windows | `%LOCALAPPDATA%\Programs\ivms-web\` — installed binaries, `onnxruntime.dll`, `assets\vision\yolox_nano.onnx`, go2rtc, and third-party license texts |
+| Windows | `%LOCALAPPDATA%\ivms-web\` — `config.json`, `credentials.dat`, `auth.json`, `setup.ini`, `ivms-web-state.json`, `vision.json`, `telegram.token`, `ivms-web.log` |
 | Windows | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk` — optional autostart |
-| Linux | `~/.local/share/ivms-web/` — binaries; `~/.local/share/applications/ivms-web.desktop` — menu entry |
-| Linux | `~/.config/ivms-web/` — `config.json`, `auth.json`, `setup.ini`, `ivms-web.cred` or `password` (0600) |
+| Linux | `~/.local/share/ivms-web/` — binaries, `go2rtc`, `libonnxruntime.so`, `assets/vision/yolox_nano.onnx`, license texts; `~/.local/share/applications/ivms-web.desktop` — menu entry |
+| Linux | `~/.config/ivms-web/` — `config.json`, `auth.json`, `setup.ini`, `vision.json`, `telegram.token` (0600), `ivms-web.cred` or `password` (0600) |
 | Linux | `~/.config/systemd/user/ivms-web.service`, `~/.local/state/ivms-web/` — user service and UI state |
 
 ## Per-user installers
 
 ### Windows (no administrator required)
 
-**Prebuilt installer:** download `ivms-web-setup-0.1.0.exe` (and its `.sha256`
+**Prebuilt installer:** download `ivms-web-setup-0.2.0.exe` (and its `.sha256`
 checksum) from [GitHub Releases](https://github.com/teksuox/ivms-rs/releases),
 run it, and follow the wizard. It does not require administrator privileges.
+It bundles go2rtc, ONNX Runtime, the YOLOX-Nano model, and their license texts.
 
 To build the installer yourself, you need
-`tools/go2rtc/go2rtc_windows_amd64.exe` and Inno Setup 6. From `ivms-rs/`
+`tools/go2rtc/go2rtc_windows_amd64.exe`, `tools/go2rtc/LICENSE`, the
+`tools/vision/` files listed under Requirements, and Inno Setup 6. From
+`ivms-rs/`
 
 ```powershell
 .\packaging\windows\build-installer.ps1
 ```
 
 The script builds `ivms-web` in release mode and generates
-`ivms-rs\dist\windows\ivms-web-setup-0.1.0.exe`. The wizard asks once for NVR
+`ivms-rs\dist\windows\ivms-web-setup-0.2.0.exe`. The wizard asks once for NVR
 host/port/user/password, dashboard port, and dashboard password; it installs
 under `%LOCALAPPDATA%\Programs\ivms-web`, creates shortcuts, optionally enables
 autostart, and includes an uninstaller. The NVR password is kept encrypted with
@@ -288,7 +378,7 @@ DPAPI for the installing user.
 Silent/unattended deployment is supported:
 
 ```powershell
-.\ivms-web-setup-0.1.0.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
+.\ivms-web-setup-0.2.0.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
   /NVRPORT=80 /USER=admin /WEBPORT=8099 `
   /PASSWORD_FILE=C:\temp\nvr.txt /PANEL_PASSWORD_FILE=C:\temp\panel.txt
 ```
@@ -302,11 +392,13 @@ deletes the temporary copies.
 **Prebuilt package:** download `ivms-web-linux-amd64.tar.gz` (and its
 `.sha256` checksum) from
 [GitHub Releases](https://github.com/teksuox/ivms-rs/releases), extract it, and
-run `./install.sh`. The package includes `ivms-web`, the `ivms` CLI, `go2rtc`
-(with its own license text), and the install/uninstall scripts.
+run `./install.sh`. The package includes `ivms-web`, the `ivms` CLI, `go2rtc`,
+ONNX Runtime, the YOLOX-Nano model, their license texts, and the
+install/uninstall scripts.
 
 To build the package yourself on Linux (or WSL), with
-`tools/go2rtc/go2rtc_linux_amd64` present:
+`tools/go2rtc/go2rtc_linux_amd64`, `tools/go2rtc/LICENSE`, and the
+`tools/vision/` files present:
 
 ```bash
 cd ivms-rs
@@ -347,6 +439,7 @@ the GitHub Release.
 | `GET /` | Session | Embedded dashboard UI |
 | `GET /wall` | Session | Open the wall view directly |
 | `GET /settings` | Session | Open the settings view directly |
+| `GET /vision` | Session | Person detection, automatic schedule, and Telegram alerts UI |
 | `GET /api/state` | Session | Device info, channels, status (3 s cache), live-video metadata |
 | `GET /api/snapshot?id=<stream>` | Session | ISAPI JPEG snapshot (4 s cache) |
 | `POST /api/config` | Session | Save hidden cameras, auto-hide, and order |
@@ -354,6 +447,14 @@ the GitHub Release.
 | `POST /api/settings/nvr` | Session | Test and apply NVR host/port/user/password |
 | `POST /api/settings/panel` | Session | Change dashboard password (requires current password) |
 | `POST /api/settings/autostart` | Session | Enable/disable autostart |
+| `GET /api/vision/state` | Session | Detection state, per-camera boxes/snapshots, schedule, Telegram status |
+| `GET /api/vision/config` | Session | Schedule and Telegram configuration (token is never returned) |
+| `POST /api/vision/schedule` | Session | Save enabled flag, start/end `HH:MM`, and weekday list |
+| `POST /api/vision/telegram` | Session | Save Telegram chat ID, cooldown, enabled flag, and optionally token |
+| `POST /api/vision/telegram/test` | Session | Send a test photo to Telegram |
+| `POST /api/vision/start` | Session | Start detection now (`required` distinct cameras, default 3) |
+| `POST /api/vision/stop` | Session | Stop detection now |
+| `GET /api/vision/image?id=<camera>` | Session | Latest analyzed JPEG snapshot for a camera |
 | `GET /api/recordings?channel=&date=` | Session | Search recorded clips for a day |
 | `POST /api/playback` | Session | Start a temporary playback stream (`speed` 1/2/4/8) |
 | `POST /api/playback/stop` | Session | Stop and release a playback |
@@ -389,10 +490,20 @@ the GitHub Release.
   the author. AI-generated output can contain errors; review it before relying
   on it.
 - **go2rtc:** optional live-video sidecar by AlexxIT and contributors, licensed
-  under MIT. It is not committed to this repository; Linux release packages
-  include it together with its license text (`LICENSE-go2rtc.txt`).
+  under MIT. It is not committed to this repository; release packages include
+  it together with its license text (`LICENSE-go2rtc.txt`).
+- **YOLOX:** person detection uses the official YOLOX-Nano ONNX model from
+  [Megvii-BaseDetection/YOLOX](https://github.com/Megvii-BaseDetection/YOLOX),
+  licensed under Apache-2.0. Release packages include the model with
+  `LICENSE-YOLOX.txt`.
+- **ONNX Runtime:** Microsoft's inference runtime, licensed under MIT, loaded
+  dynamically (`onnxruntime.dll`/`libonnxruntime.so`); release packages include
+  the runtime and `LICENSE-onnxruntime.txt`.
+- **Telegram:** optional alerts use the Telegram Bot API; this project is
+  independent and not affiliated with or endorsed by Telegram.
 - **Rust dependencies:** see [`ivms-rs/Cargo.lock`](ivms-rs/Cargo.lock); each
-  crate remains under its own license.
+  crate remains under its own license (including `ort`, `image`, and `chrono`
+  for vision support).
 - **Trademarks:** Hikvision, iVMS-4200, and other product names are trademarks
   of their respective owners. This project is independent and is not
   affiliated with, endorsed by, or sponsored by Hikvision. No Hikvision
@@ -410,7 +521,9 @@ copy, modify, and distribute the software provided you keep the copyright and
 permission notice in [LICENSE](LICENSE). The software is provided "as is",
 without warranty or liability, as set out in the license.
 
-go2rtc is a separate project under its own MIT license. When distributed in a
-release package it is accompanied by its license text; other third-party
-components remain under their respective licenses. See [CREDITS.md](CREDITS.md)
-for credits, AI disclosure, trademark and legal notices.
+go2rtc is a separate project under its own MIT license. YOLOX and its model
+are licensed under Apache-2.0, and ONNX Runtime is licensed under MIT. When
+distributed in a release package they are accompanied by their license texts;
+other third-party components remain under their respective licenses. See
+[CREDITS.md](CREDITS.md) for credits, AI disclosure, trademark and legal
+notices.

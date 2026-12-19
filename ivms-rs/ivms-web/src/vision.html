@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba de detección · ivms-web</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate icon" type="image/x-icon" href="/favicon.ico" sizes="any">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2d3340;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #4493f8;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .grow { flex: 1; }
+  a.btn {
+    display: inline-block;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 13px;
+    font-size: 13px;
+    text-decoration: none;
+  }
+  a.btn:hover { background: #232b3a; border-color: #3d4657; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 22px 48px; }
+
+  .hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .hero.running { border-color: rgba(210, 153, 34, .65); }
+  .hero.success {
+    border-color: var(--ok);
+    background: linear-gradient(135deg, rgba(63,185,80,.16), var(--panel) 65%);
+    box-shadow: 0 0 0 1px rgba(63,185,80,.25);
+  }
+  .hero.error { border-color: var(--bad); }
+  .hero-main { flex: 1 1 360px; min-width: 260px; }
+  .eyebrow { color: var(--muted); font-size: 11px; letter-spacing: 1.4px; font-weight: 700; }
+  #headline { font-size: 28px; line-height: 1.15; font-weight: 750; margin: 4px 0 6px; }
+  .hero.success #headline { color: var(--ok); }
+  .hero.error #headline { color: var(--bad); }
+  #subline { color: var(--muted); font-size: 14px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 9px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #232b3a; border-color: #3d4657; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #3584e4; }
+  button.ok { border-color: rgba(63,185,80,.65); color: var(--ok); }
+  button.ok.on { background: rgba(63,185,80,.18); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  label.field {
+    display: flex; align-items: center; gap: 7px;
+    color: var(--muted); font-size: 12px;
+  }
+  label.field input {
+    width: 62px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  #controlHint { color: var(--muted); font-size: 12px; margin: 8px 2px 0; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 13px 16px;
+  }
+  .stat .num { font-size: 25px; font-weight: 750; line-height: 1.15; }
+  .stat .lbl { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stat.green .num { color: var(--ok); }
+  .stat.amber .num { color: var(--warn); }
+  .stat.blue .num { color: var(--accent); }
+
+  .alert {
+    margin-top: 14px;
+    border: 1px solid var(--ok);
+    background: rgba(63,185,80,.12);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+  }
+  .alert[hidden] { display: none; }
+  .alert .title { font-weight: 750; font-size: 18px; color: var(--ok); margin-bottom: 2px; }
+  .alert.err { border-color: var(--bad); background: rgba(248,81,73,.12); color: #ffd7d4; }
+  .alert.err .title { color: var(--bad); }
+  .alert .detail { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .empty {
+    margin-top: 16px;
+    color: var(--muted);
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 28px 14px;
+  }
+  .cam {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .cam.seen { border-color: rgba(63,185,80,.45); }
+  .cam.detected {
+    border-color: var(--ok);
+    box-shadow: 0 0 0 2px rgba(63,185,80,.25);
+  }
+  .cam.error { border-color: rgba(248,81,73,.55); }
+  .cam-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .cam-title { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam-title b { color: var(--muted); font-weight: 600; }
+  .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #6e7681; margin-right: 5px; vertical-align: 1px;
+  }
+  .cam.detected .dot { background: var(--ok); box-shadow: 0 0 7px var(--ok); animation: pulse 1.4s infinite; }
+  .cam.seen:not(.detected) .dot { background: #2ea043; }
+  .cam.error .dot { background: var(--bad); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+  .kind {
+    font-size: 10px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 20px; padding: 1px 7px; white-space: nowrap;
+  }
+  .thumb {
+    position: relative;
+    background: #05070a;
+    min-height: 190px;
+    aspect-ratio: 4 / 3;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .thumb.has-img { aspect-ratio: auto; min-height: 0; }
+  .thumb img { display: block; width: 100%; height: auto; }
+  .thumb img[hidden] { display: none; }
+  .placeholder {
+    color: #556070; font-size: 12px; letter-spacing: .4px;
+    text-align: center; padding: 14px;
+  }
+  .thumb.has-img .placeholder { display: none; }
+  .boxes { position: absolute; inset: 0; pointer-events: none; }
+  .box {
+    position: absolute;
+    border: 2px solid #ff3b30;
+    background: rgba(255, 59, 48, .10);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+  }
+  .box span {
+    position: absolute; left: -2px; top: -21px;
+    background: #ff3b30; color: #fff; font-size: 10px; font-weight: 700;
+    line-height: 1; padding: 3px 5px; border-radius: 3px 3px 3px 0;
+    white-space: nowrap;
+  }
+  .badge {
+    position: absolute; top: 8px; right: 8px;
+    font-size: 10px; font-weight: 700; letter-spacing: .4px;
+    padding: 3px 8px; border-radius: 20px;
+    background: rgba(0,0,0,.7);
+    color: var(--muted);
+    border: 1px solid rgba(255,255,255,.12);
+  }
+  .cam.detected .badge { color: #7ee787; border-color: rgba(63,185,80,.65); }
+  .cam.seen:not(.detected) .badge { color: #7ee787; }
+  .cam.error .badge { color: #ff7b72; border-color: rgba(248,81,73,.6); }
+  .cam-foot {
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    padding: 9px 12px 5px;
+    font-size: 12px;
+  }
+  .state-text { flex: 1; font-weight: 600; }
+  .cam.detected .state-text { color: var(--ok); }
+  .cam.error .state-text { color: var(--bad); }
+  .meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .cam-extra {
+    color: var(--muted); font-size: 11px; padding: 0 12px 9px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .cam-extra.err { color: #ff9b94; white-space: normal; word-break: break-word; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 20px; line-height: 1.6; }
+  .foot code { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+
+  /* ---------- horario y Telegram ---------- */
+  .config { margin-top: 26px; }
+  .config h2 { font-size: 17px; margin: 0 0 10px; font-weight: 700; }
+  .config-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 14px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+  }
+  .panel h3 { margin: 0 0 11px; font-size: 14px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .row label { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .row label.check { color: var(--text); font-size: 13px; cursor: pointer; }
+  .panel input[type="text"], .panel input[type="password"], .panel input[type="time"], .panel input[type="number"] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .panel input[type="time"] { width: 105px; }
+  .panel input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; }
+  .days { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 11px; }
+  .day {
+    display: inline-flex; align-items: center; gap: 3px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; cursor: pointer;
+    color: var(--muted); font-size: 12px; user-select: none;
+  }
+  .cfg-status { font-size: 12px; color: var(--muted); margin-top: 9px; line-height: 1.45; word-break: break-word; }
+  .cfg-status.ok { color: var(--ok); }
+  .cfg-status.err { color: #ff9b94; }
+  .hint2 { color: var(--muted); font-size: 11px; line-height: 1.55; margin: 9px 0 0; }
+  .hint2 code { background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+
+  @media (max-width: 620px) {
+    main { padding: 12px; }
+    header { padding: 12px; }
+    #headline { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🎯 Prueba de detección de personas</h1>
+    <div class="sub">YOLOX-Nano local · sin nube · todas las cámaras con vídeo</div>
+  </div>
+  <span class="grow"></span>
+  <a class="btn" href="/">← Volver al panel</a>
+</header>
+
+<main>
+  <section class="hero" id="hero">
+    <div class="hero-main">
+      <div class="eyebrow">ESTADO DE LA PRUEBA</div>
+      <div id="headline">Conectando…</div>
+      <div id="subline">Consultando el estado del detector.</div>
+    </div>
+    <div class="controls">
+      <label class="field" title="Número de cámaras distintas que deben detectarte para superar la prueba">
+        Meta
+        <input id="required" type="number" min="1" max="16" step="1" value="3">
+        <span>cámaras</span>
+      </label>
+      <button id="startBtn" class="primary">▶ Iniciar prueba</button>
+      <button id="stopBtn" hidden>⏹ Detener</button>
+      <button id="soundBtn" class="ok" title="El navegador exige un clic para permitir sonido">🔔 Activar sonido</button>
+    </div>
+  </section>
+  <div id="controlHint">Pulsa <b>Activar sonido</b> antes de alejarte del PC para oír el aviso de prueba superada.</div>
+
+  <section class="stats">
+    <div class="stat green"><div class="num" id="statSeen">—</div><div class="lbl">Cámaras en la prueba</div></div>
+    <div class="stat amber"><div class="num" id="statNow">—</div><div class="lbl">Detectando ahora</div></div>
+    <div class="stat blue"><div class="num" id="statPeople">—</div><div class="lbl">Personas ahora</div></div>
+    <div class="stat"><div class="num" id="statElapsed">0 s</div><div class="lbl">Tiempo de prueba</div></div>
+  </section>
+
+  <div id="alert" class="alert" hidden>
+    <div class="title">🎉 ¡Prueba superada!</div>
+    <div id="alertDetail"></div>
+  </div>
+  <div id="errorBox" class="alert err" hidden>
+    <div class="title" id="errorTitle">No se pudo iniciar la detección</div>
+    <div id="errorDetail"></div>
+  </div>
+
+  <div id="emptyGrid" class="empty" hidden>No hay cámaras cargadas todavía. Pulsa «Iniciar prueba».</div>
+  <section class="grid" id="grid"></section>
+
+  <section class="config" id="config">
+    <h2>⏰ Horario y 📱 avisos</h2>
+    <div class="config-grid">
+      <div class="panel">
+        <h3>Horario automático</h3>
+        <div class="row">
+          <label class="check"><input id="schedEnabled" type="checkbox"> Activar por horario</label>
+        </div>
+        <div class="row">
+          <label>Desde <input id="schedStart" type="time" value="08:00"></label>
+          <label>Hasta <input id="schedEnd" type="time" value="18:00"></label>
+        </div>
+        <div class="days" id="schedDays" title="Días en que se activa el horario">
+          <label class="day"><input type="checkbox" value="0" checked>L</label>
+          <label class="day"><input type="checkbox" value="1" checked>M</label>
+          <label class="day"><input type="checkbox" value="2" checked>X</label>
+          <label class="day"><input type="checkbox" value="3" checked>J</label>
+          <label class="day"><input type="checkbox" value="4" checked>V</label>
+          <label class="day"><input type="checkbox" value="5" checked>S</label>
+          <label class="day"><input type="checkbox" value="6" checked>D</label>
+        </div>
+        <div class="row" style="margin-bottom:0">
+          <button id="saveScheduleBtn" class="primary">Guardar horario</button>
+        </div>
+        <div id="scheduleStatus" class="cfg-status">Cargando…</div>
+        <p class="hint2">El servidor inicia la detección al entrar en el horario y la detiene al salir, aunque no tengas esta página abierta. Si el horario cruza medianoche (p. ej. 22:00–06:00) también funciona.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Avisos por Telegram</h3>
+        <div class="row">
+          <label class="check"><input id="tgEnabled" type="checkbox"> Enviar avisos</label>
+        </div>
+        <div class="row">
+          <label>Chat ID <input id="tgChat" type="text" placeholder="123456789" autocomplete="off" style="width:145px"></label>
+          <label>Enfriamiento <input id="tgCooldown" type="number" min="5" max="3600" step="5" value="60" style="width:72px"> s</label>
+        </div>
+        <div class="row">
+          <label style="flex:1;min-width:230px">Token del bot
+            <input id="tgToken" type="password" placeholder="123456:ABC..." autocomplete="new-password" style="flex:1;min-width:160px">
+          </label>
+        </div>
+        <div class="row" style="margin-bottom:0">
+          <button id="saveTelegramBtn" class="primary">Guardar Telegram</button>
+          <button id="testTelegramBtn">Enviar prueba</button>
+          <label class="check" title="Borra el token guardado"><input id="tgClear" type="checkbox"> borrar token</label>
+        </div>
+        <div id="telegramStatus" class="cfg-status">Cargando…</div>
+        <p class="hint2">Cuando una cámara detecta una persona llega un aviso con la captura y las cajas dibujadas; si varias cámaras la detectan a la vez, llegan juntas en un mismo álbum. El token se guarda cifrado (DPAPI en Windows) y no se vuelve a mostrar. Para crear el bot: habla con <b>@BotFather</b>, envía <code>/newbot</code> y copia el token; luego envía <code>/start</code> a tu bot. Tu Chat ID lo da <b>@userinfobot</b>.</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">
+    Cada tarjeta muestra la última captura analizada y las cajas de las personas detectadas.
+    Se considera detección con confianza <code>≥ 30 %</code>; la prueba se supera cuando el número de
+    <b>cámaras distintas</b> que te han detectado al menos una vez alcanza la meta.
+    «Detectando ahora» cuenta las cámaras que te ven en su última captura reciente.
+    Si una cámara no responde, se muestra el error en su tarjeta y se reintenta.
+  </p>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const grid = $("grid");
+const cards = new Map();
+let gridSig = "";
+let current = null;
+let soundEnabled = false;
+let audioCtx = null;
+let announcedKey = null;
+let lastErrorText = "";
+const noticeUntil = { schedule: 0, telegram: 0 };
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor((ms || 0) / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m} min ${String(r).padStart(2, "0")} s` : `${r} s`;
+}
+
+function fmtAgo(ms) {
+  const s = Math.max(0, Math.round((ms || 0) / 1000));
+  if (s < 1) return "ahora";
+  if (s < 60) return `hace ${s} s`;
+  return `hace ${Math.floor(s / 60)} min`;
+}
+
+async function ensureAudio() {
+  if (soundEnabled) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+    soundEnabled = true;
+    const b = $("soundBtn");
+    b.textContent = "🔔 Sonido activado";
+    b.classList.add("on");
+    chime();
+  } catch (_) {
+    soundEnabled = false;
+  }
+}
+
+function chime() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + 0.02;
+  const notes = [[0, 523.25], [0.18, 659.25], [0.36, 783.99], [0.60, 1046.5]];
+  for (const [dt, freq] of notes) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t0 + dt);
+    gain.gain.exponentialRampToValueAtTime(0.28, t0 + dt + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.45);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t0 + dt);
+    osc.stop(t0 + dt + 0.5);
+  }
+}
+
+function speak(text) {
+  try {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "es-ES";
+    u.rate = 1.0;
+    u.volume = 1.0;
+    speechSynthesis.speak(u);
+  } catch (_) {}
+}
+
+function announceSuccess(st) {
+  const key = `${st.startedMs || 0}:${st.successMs || 0}`;
+  if (announcedKey === key) return;
+  announcedKey = key;
+  document.title = "✅ PRUEBA SUPERADA · ivms-web";
+  if (soundEnabled && audioCtx) {
+    setTimeout(chime, 120);
+    setTimeout(() => speak(`Prueba superada. ${st.seenCount} cámaras detectadas.`), 900);
+    setTimeout(chime, 2400);
+  }
+}
+
+function setError(title, detail) {
+  const box = $("errorBox");
+  if (!title && !detail) {
+    box.hidden = true;
+    lastErrorText = "";
+    return;
+  }
+  box.hidden = false;
+  $("errorTitle").textContent = title || "Aviso";
+  $("errorDetail").textContent = detail || "";
+  lastErrorText = `${title || ""} ${detail || ""}`.trim();
+}
+
+function createCard(cam) {
+  const el = document.createElement("article");
+  el.className = "cam";
+  el.innerHTML = `
+    <div class="cam-head">
+      <div class="cam-title"><span class="dot"></span><b>#${esc(cam.id)}</b> ${esc(cam.name)}</div>
+      <span class="kind">${cam.kind === "ip" ? "IP" : "ANALÓGICA"}</span>
+    </div>
+    <div class="thumb">
+      <img alt="Captura de ${esc(cam.name)}" hidden>
+      <div class="placeholder">Esperando captura…</div>
+      <div class="boxes"></div>
+      <div class="badge">SIN DATOS</div>
+    </div>
+    <div class="cam-foot">
+      <span class="state-text">Esperando…</span>
+      <span class="meta"></span>
+    </div>
+    <div class="cam-extra"></div>
+  `;
+  const card = {
+    el,
+    thumb: el.querySelector(".thumb"),
+    img: el.querySelector("img"),
+    placeholder: el.querySelector(".placeholder"),
+    boxes: el.querySelector(".boxes"),
+    badge: el.querySelector(".badge"),
+    stateText: el.querySelector(".state-text"),
+    meta: el.querySelector(".meta"),
+    extra: el.querySelector(".cam-extra"),
+    version: -1,
+  };
+  card.img.addEventListener("load", () => {
+    card.thumb.classList.add("has-img");
+    card.img.hidden = false;
+  });
+  card.img.addEventListener("error", () => {
+    card.thumb.classList.remove("has-img");
+    card.img.hidden = true;
+    card.placeholder.textContent = "No se pudo cargar la captura";
+  });
+  return card;
+}
+
+function updateCard(card, cam, st) {
+  const running = !!st.running;
+  const fresh = !!cam.fresh;
+  const detected = !!cam.detected;
+  card.el.classList.toggle("detected", detected);
+  card.el.classList.toggle("seen", !!cam.seenInTest && !detected);
+  card.el.classList.toggle("error", !!cam.error);
+  card.el.classList.toggle("stale", running && !fresh);
+
+  if (cam.hasImage && cam.version !== card.version) {
+    card.version = cam.version;
+    card.placeholder.textContent = "Cargando captura…";
+    card.img.src = `/api/vision/image?id=${encodeURIComponent(cam.id)}&v=${cam.version}`;
+  } else if (!cam.hasImage) {
+    card.thumb.classList.remove("has-img");
+    card.img.hidden = true;
+    card.placeholder.textContent = running
+      ? (st.model && !st.model.loaded ? "Cargando modelo…" : "Esperando captura…")
+      : "Prueba detenida";
+  }
+
+  // Cajas normalizadas (0..1) sobre la imagen.
+  card.boxes.innerHTML = "";
+  if (fresh && !cam.error && Array.isArray(cam.boxes) && cam.boxes.length) {
+    for (const b of cam.boxes) {
+      const d = document.createElement("div");
+      d.className = "box";
+      d.style.left = `${Math.max(0, Math.min(1, b.x)) * 100}%`;
+      d.style.top = `${Math.max(0, Math.min(1, b.y)) * 100}%`;
+      d.style.width = `${Math.max(0, Math.min(1, b.w)) * 100}%`;
+      d.style.height = `${Math.max(0, Math.min(1, b.h)) * 100}%`;
+      const tag = document.createElement("span");
+      tag.textContent = `${Math.round((b.score || 0) * 100)}%`;
+      d.appendChild(tag);
+      card.boxes.appendChild(d);
+    }
+  }
+
+  let badge = "SIN DATOS";
+  let stateText = "Sin datos";
+  let badgeOk = false;
+  let badgeErr = false;
+
+  if (cam.error) {
+    badge = "ERROR";
+    stateText = "Error de captura";
+    badgeErr = true;
+  } else if (detected) {
+    badge = `PERSONA ×${cam.count} · ${Math.round((cam.confidence || 0) * 100)}%`;
+    stateText = "Persona detectada";
+    badgeOk = true;
+  } else if (fresh) {
+    badge = running ? "SIN PERSONA" : "ÚLTIMA: SIN PERSONA";
+    stateText = running ? "Sin persona en la última captura" : "Prueba detenida";
+  } else if (running) {
+    badge = "SIN DATOS";
+    stateText = st.model && !st.model.loaded ? "Cargando modelo…" : "Esperando datos…";
+  } else {
+    stateText = "Prueba detenida";
+  }
+  if (cam.seenInTest && !detected && !cam.error) {
+    stateText = "✓ Ya te detectó en esta prueba";
+    if (!running) badge = "DETECTADA EN LA PRUEBA";
+    badgeOk = true;
+  }
+
+  card.badge.textContent = badge;
+  card.stateText.textContent = stateText;
+
+  const bits = [];
+  if (cam.width && cam.height) bits.push(`${cam.width}×${cam.height}`);
+  if (cam.frames > 0) bits.push(`${Math.round(cam.latencyMs || 0)} ms`);
+  if (cam.seenInTest && cam.lastDetectMs) {
+    bits.push(`visto ${fmtAgo(st.nowMs - cam.lastDetectMs)}`);
+  }
+  card.meta.textContent = bits.join(" · ");
+
+  if (cam.error) {
+    card.extra.className = "cam-extra err";
+    card.extra.textContent = cam.error;
+    card.extra.title = cam.error;
+  } else {
+    card.extra.className = "cam-extra";
+    const source = cam.source || (cam.kind === "ip" ? "Cámara IP" : "NVR");
+    const frames = cam.frames ? ` · ${cam.frames} capturas` : "";
+    card.extra.textContent = `${source}${frames}`;
+    card.extra.title = `${source}${frames} · ${Math.round(cam.fetchMs || 0)} ms captura + ${Math.round(cam.latencyMs || 0)} ms inferencia`;
+  }
+}
+
+function writeStatus(id, text, ok) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = "cfg-status" + (ok === true ? " ok" : ok === false ? " err" : "");
+}
+
+function setNotice(kind, text, ok) {
+  noticeUntil[kind] = Date.now() + 6000;
+  writeStatus(kind === "schedule" ? "scheduleStatus" : "telegramStatus", text, ok);
+}
+
+function renderConfigStatus(sched, tg) {
+  const now = Date.now();
+  if (sched && now >= noticeUntil.schedule) {
+    if (sched.enabled) {
+      const inside = !!sched.inWindow;
+      writeStatus(
+        "scheduleStatus",
+        `Horario activo: ${sched.start}–${sched.end} · ${inside ? "DENTRO del horario" : "fuera del horario"}`,
+        inside ? true : undefined
+      );
+    } else {
+      writeStatus("scheduleStatus", "Horario desactivado · inicio manual", undefined);
+    }
+  }
+  if (tg && now >= noticeUntil.telegram) {
+    let text;
+    let ok;
+    if (tg.enabled) {
+      if (tg.configured) {
+        text = `Activado · chat ${tg.chatId}`;
+        ok = true;
+      } else {
+        text = "Activado, pero faltan token o chat ID";
+        ok = false;
+      }
+      if (tg.lastError) {
+        text += ` · Último error: ${tg.lastError}`;
+        ok = false;
+      } else if (tg.lastOkMs) {
+        const base = (current && current.nowMs) || Date.now();
+        text += ` · Último aviso ${fmtAgo(base - tg.lastOkMs)}`;
+      }
+    } else {
+      text = tg.tokenConfigured
+        ? "Desactivado · token guardado"
+        : "Desactivado · falta token del bot";
+      ok = undefined;
+    }
+    writeStatus("telegramStatus", text, ok);
+    $("tgToken").placeholder = tg.tokenConfigured
+      ? "Token guardado (déjalo vacío para conservar)"
+      : "123456:ABC...";
+  }
+}
+
+function applyConfigForm(cfg) {
+  if (!cfg) return;
+  const s = cfg.schedule || {};
+  const t = cfg.telegram || {};
+  $("schedEnabled").checked = !!s.enabled;
+  $("schedStart").value = s.start || "08:00";
+  $("schedEnd").value = s.end || "18:00";
+  const days = Array.isArray(s.days) ? s.days : [];
+  document.querySelectorAll("#schedDays input").forEach((el) => {
+    el.checked = !!days[Number(el.value)];
+  });
+  $("tgEnabled").checked = !!t.enabled;
+  $("tgChat").value = t.chatId || "";
+  $("tgCooldown").value = String(t.cooldownSecs || 60);
+  $("tgToken").value = "";
+  $("tgClear").checked = false;
+  renderConfigStatus(s, t);
+}
+
+async function loadConfig() {
+  try {
+    const res = await fetch(`/api/vision/config?_=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    applyConfigForm(await res.json());
+  } catch (_) {}
+}
+
+function render() {
+  const st = current;
+  if (!st) return;
+  renderConfigStatus(st.schedule, st.telegram);
+  const running = !!st.running;
+  const total = st.totalCameras || 0;
+  const required = st.required || 3;
+  const seen = st.seenCount || 0;
+  const active = st.activeCount || 0;
+  const people = st.peopleNow || 0;
+  const modelErr = (st.model && st.model.error) || null;
+  const generalErr = st.error || modelErr;
+
+  document.body.classList.toggle("success-mode", !!st.success);
+
+  // Cabecera / estado principal.
+  const hero = $("hero");
+  let head = "Prueba detenida";
+  let sub = "Pulsa «Iniciar prueba» para comenzar.";
+  let mode = "";
+  let errTitle = "";
+  let errDetail = "";
+
+  if (generalErr) {
+    head = "No se pudo iniciar la detección";
+    sub = "Revisa el detalle de abajo.";
+    mode = "error";
+    errTitle = "No se pudo iniciar la detección";
+    errDetail = generalErr;
+  } else if (st.success) {
+    head = "✅ PRUEBA SUPERADA";
+    sub = `${seen} cámaras distintas te han detectado. Meta: ${required}.`;
+    mode = "success";
+    announceSuccess(st);
+  } else if (running && st.model && !st.model.loaded) {
+    head = "Cargando modelo…";
+    sub = "Preparando YOLOX-Nano y comprobando las cámaras.";
+    mode = "loading";
+  } else if (running) {
+    head = "🔴 Prueba en curso";
+    sub = `Camina frente a las cámaras. Llevas ${seen} de ${required} cámaras distintas.`;
+    mode = "running";
+  }
+  hero.className = `hero ${mode}`;
+  $("headline").textContent = head;
+  $("subline").textContent = sub;
+  setError(errTitle, errDetail);
+  if (!st.success) document.title = "Prueba de detección · ivms-web";
+
+  // Banner de éxito.
+  const alert = $("alert");
+  if (st.success) {
+    alert.hidden = false;
+    const names = (st.cameras || [])
+      .filter((c) => c.seenInTest)
+      .map((c) => `#${c.id} ${c.name}`)
+      .join(" · ");
+    $("alertDetail").textContent = `${seen} de ${total} cámaras te detectaron: ${names}`;
+  } else {
+    alert.hidden = true;
+  }
+
+  // Estadísticas.
+  $("statSeen").textContent = `${seen}/${required}`;
+  $("statNow").textContent = `${active}/${total}`;
+  $("statPeople").textContent = String(people);
+  $("statElapsed").textContent = fmtElapsed(st.elapsedMs || 0);
+
+  // Controles.
+  const req = $("required");
+  if (running) {
+    req.value = String(required);
+    req.disabled = true;
+  } else {
+    req.disabled = false;
+    if (total > 0) {
+      req.max = String(total);
+      if (Number(req.value) > total) req.value = String(total);
+    }
+  }
+  const startBtn = $("startBtn");
+  startBtn.textContent = running ? "🔄 Reiniciar prueba" : "▶ Iniciar prueba";
+  startBtn.classList.toggle("primary", !running);
+  $("stopBtn").hidden = !running;
+  $("controlHint").innerHTML = st.success
+    ? "Prueba superada. Pulsa <b>Reiniciar prueba</b> si quieres repetirla."
+    : running
+      ? "La prueba ya está en marcha. <b>No pulses Reiniciar</b> si vas a caminar ahora; activa el sonido si quieres oír el aviso."
+      : "Pulsa <b>Activar sonido</b> antes de alejarte del PC para oír el aviso de prueba superada.";
+
+  // Rejilla de cámaras.
+  const cams = st.cameras || [];
+  const empty = $("emptyGrid");
+  empty.hidden = cams.length > 0;
+  empty.textContent = running
+    ? "Descubriendo cámaras con vídeo…"
+    : "No hay cámaras cargadas todavía. Pulsa «Iniciar prueba».";
+
+  const sig = cams.map((c) => c.id).join("|");
+  if (sig !== gridSig) {
+    gridSig = sig;
+    cards.clear();
+    grid.innerHTML = "";
+    for (const cam of cams) {
+      const card = createCard(cam);
+      cards.set(cam.id, card);
+      grid.appendChild(card.el);
+    }
+  }
+  for (const cam of cams) {
+    const card = cards.get(cam.id);
+    if (card) updateCard(card, cam, st);
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch(`/api/vision/state?_=${Date.now()}`, { cache: "no-store" });
+    if (res.status === 401) {
+      showFatal("Sesión caducada", "Vuelve a iniciar sesión en el panel y recarga esta página.");
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    current = await res.json();
+    render();
+  } catch (e) {
+    if (!lastErrorText) {
+      setError("Sin conexión con el servidor", "Reintentando automáticamente…");
+    }
+  } finally {
+    setTimeout(poll, 500);
+  }
+}
+
+function showFatal(title, detail) {
+  current = current || {};
+  $("hero").className = "hero error";
+  $("headline").textContent = title;
+  $("subline").textContent = detail;
+  setError(title, detail);
+}
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "ivms-web",
+    },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error("Sesión caducada: vuelve a iniciar sesión en el panel.");
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+$("startBtn").addEventListener("click", async () => {
+  ensureAudio();
+  const btn = $("startBtn");
+  btn.disabled = true;
+  try {
+    const req = Math.max(1, Math.min(16, Number($("required").value) || 3));
+    announcedKey = null;
+    current = await post("/api/vision/start", { required: req });
+    render();
+  } catch (e) {
+    setError("No se pudo iniciar la prueba", e.message || String(e));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("stopBtn").addEventListener("click", async () => {
+  const btn = $("stopBtn");
+  btn.disabled = true;
+  try {
+    current = await post("/api/vision/stop", {});
+    render();
+  } catch (e) {
+    setError("No se pudo detener la prueba", e.message || String(e));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("soundBtn").addEventListener("click", async () => {
+  if (soundEnabled) {
+    soundEnabled = false;
+    $("soundBtn").textContent = "🔔 Activar sonido";
+    $("soundBtn").classList.remove("on");
+    return;
+  }
+  await ensureAudio();
+  if (!soundEnabled) {
+    setError("Sonido no disponible", "El navegador no permitió crear el contexto de audio.");
+  } else if (current && current.success) {
+    const st = current;
+    setTimeout(() => speak(`Prueba superada. ${st.seenCount} cámaras detectadas.`), 500);
+  }
+});
+
+$("saveScheduleBtn").addEventListener("click", async () => {
+  const btn = $("saveScheduleBtn");
+  btn.disabled = true;
+  try {
+    const days = [...document.querySelectorAll("#schedDays input")].map((el) => el.checked);
+    const res = await post("/api/vision/schedule", {
+      enabled: $("schedEnabled").checked,
+      start: $("schedStart").value,
+      end: $("schedEnd").value,
+      days,
+    });
+    applyConfigForm(res);
+    setNotice(
+      "schedule",
+      res.schedule && res.schedule.enabled
+        ? `Horario guardado: ${res.schedule.start}–${res.schedule.end}`
+        : "Horario guardado (desactivado)",
+      true
+    );
+  } catch (e) {
+    setNotice("schedule", e.message || String(e), false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("saveTelegramBtn").addEventListener("click", async () => {
+  const btn = $("saveTelegramBtn");
+  btn.disabled = true;
+  try {
+    const body = {
+      enabled: $("tgEnabled").checked,
+      chatId: $("tgChat").value.trim(),
+      cooldownSecs: Math.max(5, Math.min(3600, Number($("tgCooldown").value) || 60)),
+      clearToken: $("tgClear").checked,
+    };
+    const token = $("tgToken").value.trim();
+    if (token) body.token = token;
+    const res = await post("/api/vision/telegram", body);
+    applyConfigForm(res);
+    setNotice("telegram", "Ajustes de Telegram guardados", true);
+  } catch (e) {
+    setNotice("telegram", e.message || String(e), false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("testTelegramBtn").addEventListener("click", async () => {
+  const btn = $("testTelegramBtn");
+  btn.disabled = true;
+  setNotice("telegram", "Enviando prueba a Telegram…", undefined);
+  try {
+    await post("/api/vision/telegram/test", {});
+    setNotice("telegram", "✅ Prueba enviada; revisa Telegram.", true);
+  } catch (e) {
+    setNotice("telegram", e.message || String(e), false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+loadConfig();
+poll();
+</script>
+</body>
+</html>
