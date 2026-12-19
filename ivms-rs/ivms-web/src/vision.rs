@@ -14,6 +14,7 @@ use ivms_core::IsapiClient;
 use ort::session::Session;
 use ort::value::Tensor;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -463,8 +464,7 @@ impl Vision {
     }
 
     /// Envía un mensaje de prueba con una imagen por el mismo camino real.
-    pub fn telegram_test(&self) -> Result<Value, String> {
-        let cfg = self.config.lock().unwrap().telegram.clone();
+    pub fn telegram_test(&self) -> Result<Value, String> {        let cfg = self.config.lock().unwrap().telegram.clone();
         let token = self
             .token
             .lock()
@@ -493,6 +493,73 @@ impl Vision {
             Err(e) => {
                 self.notify.lock().unwrap().last_error = Some(e.clone());
                 crate::log_line(&format!("visión: fallo en la prueba de Telegram: {e}"));
+                Err(e)
+            }
+        }
+    }
+
+    /// Envía a Telegram las capturas actuales de las cámaras que están
+    /// detectando personas, anotadas igual que un aviso real, para previsualizar
+    /// cómo llegan las imágenes sin esperar a una ráfaga.
+    pub fn telegram_preview(&self) -> Result<Value, String> {
+        let cfg = self.config.lock().unwrap().telegram.clone();
+        let token = self
+            .token
+            .lock()
+            .unwrap()
+            .clone()
+            .filter(|t| !t.trim().is_empty())
+            .ok_or_else(|| "guarda primero el token del bot de Telegram".to_string())?;
+        if cfg.chat_id.trim().is_empty() {
+            return Err("indica el chat ID de Telegram".into());
+        }
+        let shots: Vec<PendingShot> = {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .cameras
+                .iter()
+                .filter(|c| c.count > 0 && !c.image.is_empty())
+                .take(10)
+                .map(|c| PendingShot {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    boxes: c.boxes.clone(),
+                    confidence: c.confidence,
+                    bytes: c.image.clone(),
+                    at_ms: c.last_update_ms.unwrap_or_else(now_ms),
+                })
+                .collect()
+        };
+        if shots.is_empty() {
+            return Err(
+                "no hay personas detectadas ahora mismo: inicia la prueba y espera a que \
+                 alguna cámara detecte, o baja la confianza mínima"
+                    .into(),
+            );
+        }
+        let n_shots = shots.len();
+        let now = now_ms();
+        {
+            let mut n = self.notify.lock().unwrap();
+            n.last_attempt_ms = Some(now);
+            n.last_error = None;
+        }
+        match telegram::send_photos(&token, &cfg.chat_id, &build_alert_photos(shots, true)) {
+            Ok(n) => {
+                let mut st = self.notify.lock().unwrap();
+                st.last_ok_ms = Some(now_ms());
+                st.last_error = None;
+                drop(st);
+                crate::log_line(&format!(
+                    "visión: previsualización de aviso enviada a Telegram ({n} cámara(s))"
+                ));
+                Ok(json!({ "ok": true, "cameras": n_shots, "photos": n }))
+            }
+            Err(e) => {
+                self.notify.lock().unwrap().last_error = Some(e.clone());
+                crate::log_line(&format!(
+                    "visión: fallo al enviar la previsualización a Telegram: {e}"
+                ));
                 Err(e)
             }
         }
@@ -901,6 +968,32 @@ fn upsert_shot(pending: &mut Vec<PendingShot>, shot: PendingShot) {
     }
 }
 
+/// Separa las capturas cuyo enfriamiento (por cámara) ya venció de las que
+/// aún deben esperar. Anota la hora de envío de las elegidas y devuelve las
+/// descartadas junto a los segundos que les faltaban.
+fn select_due_shots(
+    shots: Vec<PendingShot>,
+    last_by_cam: &mut HashMap<String, u64>,
+    now: u64,
+    cooldown_ms: u64,
+) -> (Vec<PendingShot>, Vec<(PendingShot, u64)>) {
+    let mut ready = Vec::new();
+    let mut skipped = Vec::new();
+    for shot in shots {
+        let last = last_by_cam.get(&shot.id).copied().unwrap_or(0);
+        if last == 0 || now.saturating_sub(last) >= cooldown_ms {
+            last_by_cam.insert(shot.id.clone(), now);
+            ready.push(shot);
+        } else {
+            let remaining = cooldown_ms
+                .saturating_sub(now.saturating_sub(last))
+                .div_ceil(1000);
+            skipped.push((shot, remaining));
+        }
+    }
+    (ready, skipped)
+}
+
 fn stroke_rect(
     img: &mut image::RgbImage,
     x1: i32,
@@ -970,7 +1063,7 @@ fn annotate_jpeg(jpeg: &[u8], boxes: &[NormBox]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn build_alert_photos(mut pending: Vec<PendingShot>) -> Vec<Photo> {
+fn build_alert_photos(mut pending: Vec<PendingShot>, preview: bool) -> Vec<Photo> {
     pending.sort_by_key(|p| p.at_ms);
     let when = Local::now().format("%H:%M:%S").to_string();
     let names = pending
@@ -982,8 +1075,13 @@ fn build_alert_photos(mut pending: Vec<PendingShot>) -> Vec<Photo> {
         .iter()
         .map(|p| p.confidence)
         .fold(0.0f32, f32::max);
+    let title = if preview {
+        "🧪 ivms-web · PRUEBA de aviso"
+    } else {
+        "🚨 ivms-web · Persona detectada"
+    };
     let mut caption = format!(
-        "🚨 ivms-web · Persona detectada\n{when} · {} cámara(s) · conf. máx. {:.0}%\n{}",
+        "{title}\n{when} · {} cámara(s) · conf. máx. {:.0}%\n{}",
         pending.len(),
         best * 100.0,
         names
@@ -1229,7 +1327,8 @@ fn worker(engine: Arc<Vision>, gen: u64) {
     let mut last_log = Instant::now();
     let mut pending: Vec<PendingShot> = Vec::new();
     let mut burst_deadline: Option<u64> = None;
-    let mut last_alert_ms: u64 = 0;
+    // Última vez que se envió aviso de cada cámara (enfriamiento por cámara).
+    let mut last_alert_by_cam: HashMap<String, u64> = HashMap::new();
 
     while is_current() {
         let t_cycle = Instant::now();
@@ -1290,7 +1389,6 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                                 return;
                             }
                             let mut inner = engine.inner.lock().unwrap();
-                            let mut newly_seen: Option<(String, String, f32)> = None;
                             let mut shot_for_cycle: Option<(bool, PendingShot)> = None;
                             if let Some(cam) = inner.cameras.get_mut(idx) {
                                 let boxes_count = det.boxes.len() as u32;
@@ -1300,6 +1398,7 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                                     .map(|b| b.score)
                                     .fold(0.0f32, f32::max);
                                 let prev_detect_ms = cam.last_detect_ms;
+                                let prev_count = cam.count;
                                 cam.image = fetched.bytes;
                                 cam.version = cam.version.wrapping_add(1);
                                 cam.width = det.width;
@@ -1322,12 +1421,16 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                                     if cam.first_seen_ms.is_none() {
                                         cam.first_seen_ms = Some(now);
                                     }
-                                    if !cam.seen_in_test {
-                                        cam.seen_in_test = true;
-                                        newly_seen = Some((
-                                            cam.id.clone(),
-                                            cam.name.clone(),
-                                            max_conf,
+                                    cam.seen_in_test = true;
+                                    // Un episodio nuevo por cámara (tras más de
+                                    // ~8 s sin ver a nadie) sí es un evento
+                                    // registrable aunque ya se viera antes.
+                                    if is_new {
+                                        crate::log_line(&format!(
+                                            "visión: cámara #{} {} detectó persona (conf {:.0} %)",
+                                            cam.id,
+                                            cam.name,
+                                            max_conf * 100.0
                                         ));
                                     }
                                     if tg.is_some() {
@@ -1343,15 +1446,15 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                                             },
                                         ));
                                     }
+                                } else if prev_count > 0 {
+                                    crate::log_line(&format!(
+                                        "visión: cámara #{} {} sin personas (episodio cerrado)",
+                                        cam.id, cam.name
+                                    ));
                                 }
                             }
                             if let Some(shot) = shot_for_cycle {
                                 detections.push(shot);
-                            }
-                            if let Some((id, name, conf)) = newly_seen {
-                                crate::log_line(&format!(
-                                    "visión: cámara #{id} {name} detectó persona (conf {conf:.2})"
-                                ));
                             }
                             maybe_mark_success(&mut inner, now);
                         }
@@ -1403,17 +1506,26 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                         let shots = std::mem::take(&mut pending);
                         if let Some((token, chat_id, cooldown)) = engine.telegram_ready() {
                             let cd_ms = cooldown.saturating_mul(1000);
-                            if last_alert_ms == 0
-                                || now_evt.saturating_sub(last_alert_ms) >= cd_ms
-                            {
-                                let n_shots = shots.len();
-                                last_alert_ms = now_evt;
+                            let (ready, skipped) = select_due_shots(
+                                shots,
+                                &mut last_alert_by_cam,
+                                now_evt,
+                                cd_ms,
+                            );
+                            for (shot, remaining) in skipped {
+                                crate::log_line(&format!(
+                                    "visión: aviso Telegram de #{} {} omitido por enfriamiento (faltan {} s)",
+                                    shot.id, shot.name, remaining
+                                ));
+                            }
+                            if !ready.is_empty() {
+                                let n_shots = ready.len();
                                 engine.note_alert_attempt(now_evt);
                                 let engine2 = Arc::clone(&engine);
                                 let spawned = thread::Builder::new()
                                     .name("ivms-telegram".into())
                                     .spawn(move || {
-                                        let photos = build_alert_photos(shots);
+                                        let photos = build_alert_photos(ready, false);
                                         match telegram::send_photos(&token, &chat_id, &photos) {
                                             Ok(n) => {
                                                 crate::log_line(&format!(
@@ -1438,8 +1550,6 @@ fn worker(engine: Arc<Vision>, gen: u64) {
                                         "visión: preparando aviso Telegram de {n_shots} cámara(s)"
                                     ));
                                 }
-                            } else {
-                                crate::log_line("visión: aviso Telegram omitido por enfriamiento");
                             }
                         }
                     }
@@ -1916,8 +2026,7 @@ mod tests {
     }
 
     #[test]
-    fn annotated_jpeg_changes_pixels_inside_box() {
-        let img = image::RgbImage::from_pixel(200, 100, image::Rgb([20, 30, 40]));
+    fn annotated_jpeg_changes_pixels_inside_box() {        let img = image::RgbImage::from_pixel(200, 100, image::Rgb([20, 30, 40]));
         let mut src = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut src, 95)
             .encode_image(&img)
@@ -1940,6 +2049,72 @@ mod tests {
         // En el borde izquierdo de la caja (x≈50) debe haber rojo del marco.
         let px = decoded.get_pixel(50, 45);
         assert!(px[0] > 180 && px[1] < 120, "píxel del marco: {px:?}");
+    }
+
+    #[test]
+    fn alert_caption_marks_preview() {
+        fn shot() -> PendingShot {
+            PendingShot {
+                id: "1".into(),
+                name: "Camera 01".into(),
+                boxes: Vec::new(),
+                confidence: 0.62,
+                bytes: vec![0xff, 0xd8, 0xff, 0xd9],
+                at_ms: 1,
+            }
+        }
+        let normal = build_alert_photos(vec![shot()], false);
+        let preview = build_alert_photos(vec![shot()], true);
+        let ncap = normal[0].caption.clone().unwrap();
+        let pcap = preview[0].caption.clone().unwrap();
+        assert!(ncap.starts_with("🚨"), "{ncap}");
+        assert!(ncap.contains("Persona detectada"), "{ncap}");
+        assert!(pcap.starts_with("🧪"), "{pcap}");
+        assert!(pcap.contains("PRUEBA"), "{pcap}");
+        assert_eq!(preview[0].filename, "ivms-cam-1.jpg");
+    }
+
+    #[test]
+    fn per_camera_cooldown_does_not_block_other_cameras() {
+        fn shot(id: &str) -> PendingShot {
+            PendingShot {
+                id: id.into(),
+                name: format!("Camera {id}"),
+                boxes: Vec::new(),
+                confidence: 0.5,
+                bytes: Vec::new(),
+                at_ms: 0,
+            }
+        }
+        let mut last = HashMap::new();
+        let (ready, skipped) = select_due_shots(vec![shot("1")], &mut last, 1_000, 60_000);
+        assert_eq!(ready.len(), 1);
+        assert!(skipped.is_empty());
+
+        // 10 s después, la cámara 2 sí pasa y la 1 sigue en espera.
+        let (ready, skipped) =
+            select_due_shots(vec![shot("1"), shot("2")], &mut last, 11_000, 60_000);
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].id, "2");
+        assert_eq!(skipped.len(), 1);
+        assert_eq!(skipped[0].0.id, "1");
+        assert_eq!(skipped[0].1, 50);
+
+        // Pasado el minuto, la cámara 1 vuelve a poder avisar.
+        let (ready, _) = select_due_shots(vec![shot("1")], &mut last, 61_500, 60_000);
+        assert_eq!(ready.len(), 1);
+    }
+
+    #[test]
+    fn telegram_preview_without_token_explains_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "ivms-vision-preview-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let engine = Vision::new(dir);
+        let err = engine.telegram_preview().unwrap_err();
+        assert!(err.contains("token"), "{err}");
     }
 }
 

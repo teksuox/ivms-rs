@@ -60,6 +60,9 @@ cámaras distintas (3 por defecto) llega a la meta.
     token; envía /start a tu bot y obtén tu Chat ID (por ejemplo con
     @userinfobot). En el panel escribe el Chat ID, el enfriamiento y el token,
     activa "Enviar avisos", pulsa "Guardar Telegram" y luego "Enviar prueba".
+    Con el detector en marcha, "Enviar capturas actuales" manda las fotos de
+    las cámaras que están detectando personas con las cajas dibujadas, para
+    ver cómo llega un aviso real (va marcado como prueba).
     Cuando una cámara detecta una persona recibes una foto con las cajas rojas;
     si varias cámaras detectan a la vez llegan juntas en un mismo álbum.
   - El token se guarda cifrado con DPAPI en telegram.token (solo tu usuario),
@@ -131,7 +134,7 @@ Datos guardados
   %LOCALAPPDATA%\ivms-web\telegram.token          token del bot cifrado con DPAPI
                                                   (solo lo lee tu usuario)
   %LOCALAPPDATA%\ivms-web\setup.ini               datos para el instalador
-  %LOCALAPPDATA%\ivms-web\ivms-web.log            registro (arranque y errores)
+  %LOCALAPPDATA%\ivms-web\ivms-web.log            registro con fecha/hora (arranque, detecciones y avisos; rota a .1 a los 5 MB)
   %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk
                                                   inicio automático (opcional)
 

@@ -245,6 +245,10 @@ caracteres), independiente de la contraseña del NVR.
 
 ### Detección de personas, horario y Telegram
 
+> **Estado de prueba:** la detección de personas es experimental (modo prueba)
+> y todavía puede fallar, sobre todo con personas lejanas, parcialmente ocultas
+> o con poca luz.
+
 - **Cómo funciona la detección:** `ivms-web` descubre los canales del grabador
   que tienen vídeo, pide una captura JPEG por ISAPI a cada cámara en paralelo y
   ejecuta el modelo oficial YOLOX-Nano en local mediante ONNX Runtime en Rust.
@@ -271,13 +275,16 @@ caracteres), independiente de la contraseña del NVR.
      local en loopback y se guarda aparte en `telegram.token` (DPAPI en
      Windows; fichero `0600` en Linux). Nunca se escribe en `vision.json`, no
      vuelve al navegador y no aparece en registros ni errores.
-  4. Pulsa **Enviar prueba** para recibir una foto de prueba. Con la
+  4. Pulsa **Enviar prueba** para recibir una foto de prueba, o **Enviar
+     capturas actuales** con el detector en marcha para recibir las capturas
+     actuales de las cámaras que detectan personas, anotadas igual que un aviso
+     real (marcadas como prueba). Con la
      monitorización en marcha, la primera detección de una persona en una cámara
      inicia un episodio; una ráfaga de ~3,5 s agrupa las cámaras que detectan a
      la vez en un único `sendPhoto` o `sendMediaGroup` (hasta 10 cámaras) con
      las cajas rojas dibujadas en cada JPEG y un pie con hora, cámaras y
      confianza. La misma cámara vuelve a avisar solo si lleva más de ~8 s sin
-     detectar, y los avisos respetan un enfriamiento global (5–3600 s, 60 s por
+     detectar, y cada cámara respeta su propio enfriamiento (5–3600 s, 60 s por
      defecto). Se avisa de cualquier cámara que detecte, sin depender de la
      meta de 3 cámaras del panel.
 - **Aviso de privacidad y legalidad:** la detección es local, pero activar
@@ -357,7 +364,7 @@ credencial de systemd o fichero `password` en Linux).
 | Plataforma | Datos |
 |---|---|
 | Windows | `%LOCALAPPDATA%\Programs\ivms-web\` — binarios instalados, `onnxruntime.dll`, `assets\vision\yolox_nano.onnx`, go2rtc y textos de licencias de terceros |
-| Windows | `%LOCALAPPDATA%\ivms-web\` — `config.json`, `credentials.dat`, `auth.json`, `setup.ini`, `ivms-web-state.json`, `vision.json`, `telegram.token`, `ivms-web.log` |
+| Windows | `%LOCALAPPDATA%\ivms-web\` — `config.json`, `credentials.dat`, `auth.json`, `setup.ini`, `ivms-web-state.json`, `vision.json`, `telegram.token`, `ivms-web.log` (rota a `.1` a los 5 MB) |
 | Windows | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\ivms-web.lnk` — inicio automático opcional |
 | Linux | `~/.local/share/ivms-web/` — binarios, `go2rtc`, `libonnxruntime.so`, `assets/vision/yolox_nano.onnx`, licencias; `~/.local/share/applications/ivms-web.desktop` — entrada de menú |
 | Linux | `~/.config/ivms-web/` — `config.json`, `auth.json`, `setup.ini`, `vision.json`, `telegram.token` (0600), `ivms-web.cred` o `password` (0600) |
@@ -464,6 +471,7 @@ el tarball y las sumas de verificación a la release de GitHub.
 | `POST /api/vision/detection` | Sesión | Guarda `minConfidence` (0,30–0,90) para aceptar detecciones de persona |
 | `POST /api/vision/telegram` | Sesión | Guarda Chat ID, enfriamiento, activado y opcionalmente el token |
 | `POST /api/vision/telegram/test` | Sesión | Envía una foto de prueba a Telegram |
+| `POST /api/vision/telegram/preview` | Sesión | Envía las capturas actuales anotadas de las cámaras que detectan personas |
 | `POST /api/vision/start` | Sesión | Inicia la detección ahora (`required` cámaras distintas, 3 por defecto) |
 | `POST /api/vision/stop` | Sesión | Detiene la detección ahora |
 | `GET /api/vision/image?id=<camera>` | Sesión | Última captura JPEG analizada de una cámara |

@@ -392,7 +392,7 @@
         </div>
         <div class="row">
           <label>Chat ID <input id="tgChat" type="text" placeholder="123456789" autocomplete="off" style="width:145px"></label>
-          <label>Enfriamiento <input id="tgCooldown" type="number" min="5" max="3600" step="5" value="60" style="width:72px"> s</label>
+          <label>Enfriamiento/cámara <input id="tgCooldown" type="number" min="5" max="3600" step="5" value="60" style="width:72px"> s</label>
         </div>
         <div class="row">
           <label style="flex:1;min-width:230px">Token del bot
@@ -402,6 +402,7 @@
         <div class="row" style="margin-bottom:0">
           <button id="saveTelegramBtn" class="primary">Guardar Telegram</button>
           <button id="testTelegramBtn">Enviar prueba</button>
+          <button id="previewTelegramBtn" title="Envía las capturas actuales de las cámaras que están detectando personas, con las cajas dibujadas">Enviar capturas actuales</button>
           <label class="check" title="Borra el token guardado"><input id="tgClear" type="checkbox"> borrar token</label>
         </div>
         <div id="telegramStatus" class="cfg-status">Cargando…</div>
@@ -416,6 +417,7 @@
     <b>cámaras distintas</b> que te han detectado al menos una vez alcanza la meta.
     «Detectando ahora» cuenta las cámaras que te ven en su última captura reciente.
     Si una cámara no responde, se muestra el error en su tarjeta y se reintenta.
+    La detección está en <b>modo prueba</b> y todavía puede fallar.
   </p>
 </main>
 
@@ -967,7 +969,7 @@ $("soundBtn").addEventListener("click", async () => {
   }
 });
 
-$("saveScheduleBtn").addEventListener("click", async () => {
+async function saveSchedule() {
   const btn = $("saveScheduleBtn");
   btn.disabled = true;
   try {
@@ -988,10 +990,16 @@ $("saveScheduleBtn").addEventListener("click", async () => {
     );
   } catch (e) {
     setNotice("schedule", e.message || String(e), false);
+    // La casilla vuelve a lo que hay guardado en el servidor.
+    loadConfig();
   } finally {
     btn.disabled = false;
   }
-});
+}
+
+$("saveScheduleBtn").addEventListener("click", saveSchedule);
+// Marcar/desmarcar el horario se guarda al instante.
+$("schedEnabled").addEventListener("change", saveSchedule);
 
 $("saveDetectionBtn").addEventListener("click", async () => {
   const btn = $("saveDetectionBtn");
@@ -1008,7 +1016,7 @@ $("saveDetectionBtn").addEventListener("click", async () => {
   }
 });
 
-$("saveTelegramBtn").addEventListener("click", async () => {
+async function saveTelegram() {
   const btn = $("saveTelegramBtn");
   btn.disabled = true;
   try {
@@ -1025,10 +1033,16 @@ $("saveTelegramBtn").addEventListener("click", async () => {
     setNotice("telegram", "Ajustes de Telegram guardados", true);
   } catch (e) {
     setNotice("telegram", e.message || String(e), false);
+    // La casilla vuelve a lo que hay guardado en el servidor.
+    loadConfig();
   } finally {
     btn.disabled = false;
   }
-});
+}
+
+$("saveTelegramBtn").addEventListener("click", saveTelegram);
+// Marcar/desmarcar "Enviar avisos" se guarda al instante.
+$("tgEnabled").addEventListener("change", saveTelegram);
 
 $("testTelegramBtn").addEventListener("click", async () => {
   const btn = $("testTelegramBtn");
@@ -1037,6 +1051,20 @@ $("testTelegramBtn").addEventListener("click", async () => {
   try {
     await post("/api/vision/telegram/test", {});
     setNotice("telegram", "✅ Prueba enviada; revisa Telegram.", true);
+  } catch (e) {
+    setNotice("telegram", e.message || String(e), false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("previewTelegramBtn").addEventListener("click", async () => {
+  const btn = $("previewTelegramBtn");
+  btn.disabled = true;
+  setNotice("telegram", "Enviando capturas actuales a Telegram…", undefined);
+  try {
+    const res = await post("/api/vision/telegram/preview", {});
+    setNotice("telegram", `✅ Enviadas ${res.photos || res.cameras || 0} captura(s); revisa Telegram.`, true);
   } catch (e) {
     setNotice("telegram", e.message || String(e), false);
   } finally {

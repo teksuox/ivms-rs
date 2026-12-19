@@ -45,6 +45,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
+/// Puerto web por defecto de la instalación real.
+const DEFAULT_WEB_PORT: u16 = 8099;
+
 /// Interfaz embebida en el binario.
 const INDEX: &str = include_str!("index.html");
 
@@ -63,21 +66,47 @@ const FAVICON_SVG: &[u8] = include_bytes!("assets/ivms-web.svg");
 /// `ivms-web.log` de la carpeta de datos; en Linux/macOS a stderr, que es
 /// el journal cuando lo ejecuta systemd. Nunca usa `println!` en modo
 /// servidor: sin consola, eso podría abortar el proceso.
+///
+/// Cada línea lleva fecha y hora, y el puerto de la instancia si se llamó a
+/// `log_set_tag`, para poder seguir dos instancias en el mismo fichero.
 fn log_line(msg: &str) {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    let tag = LOG_TAG.get().map(String::as_str).unwrap_or("");
+    let line = if tag.is_empty() {
+        format!("[{stamp}] {msg}")
+    } else {
+        format!("[{stamp}] {tag} {msg}")
+    };
     #[cfg(windows)]
     {
         if let Some(path) = log_path() {
+            if std::fs::metadata(&path)
+                .map(|m| m.len() > LOG_MAX_BYTES)
+                .unwrap_or(false)
+            {
+                let _ = std::fs::rename(&path, path.with_extension("log.1"));
+            }
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&path)
             {
-                let _ = writeln!(f, "{msg}");
+                let _ = writeln!(f, "{line}");
             }
         }
     }
     #[cfg(not(windows))]
-    eprintln!("{msg}");
+    eprintln!("{line}");
+}
+
+/// Tamaño a partir del cual `ivms-web.log` se rota a `ivms-web.log.1`.
+const LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
+
+static LOG_TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Identifica esta instancia en el registro (por ejemplo `[8100]`).
+fn log_set_tag(tag: String) {
+    let _ = LOG_TAG.set(tag);
 }
 
 #[cfg(windows)]
@@ -616,7 +645,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .or_else(|| file.listen.clone())
         .unwrap_or_else(|| "127.0.0.1".to_string());
-    let web_port = cli.web_port.or(file.web_port).unwrap_or(8099);
+    let web_port = cli
+        .web_port
+        .or(file.web_port)
+        .unwrap_or(DEFAULT_WEB_PORT);
+    // Diferencia las líneas de registro de cada instancia en el mismo fichero.
+    log_set_tag(format!("[{web_port}]"));
     let no_browser = cli.no_browser || file.no_browser.unwrap_or(false);
     let password = resolve_password(&cli, &credentials)?;
 
@@ -772,10 +806,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
 
+        // En un puerto distinto al de la instalación real se trata de una
+        // instancia de pruebas: la bandeja lo dice para no confundirlas.
+        let tray_label = if web_port == DEFAULT_WEB_PORT {
+            "ivms-web".to_string()
+        } else {
+            format!("ivms-web · PRUEBAS · puerto {web_port}")
+        };
+
         #[cfg(windows)]
-        tray::run(&url);
+        tray::run(&url, &tray_label);
         #[cfg(target_os = "linux")]
-        tray_linux::run(&url);
+        tray_linux::run(&url, &tray_label);
 
         // Salida desde la bandeja: se para la visión y go2rtc antes de terminar.
         ctx.vision.stop();
@@ -1216,6 +1258,13 @@ fn handle(mut request: Request, ctx: &Ctx) {
             Ok(v) => json_response(v),
             Err(e) => json_error(400, &e),
         },
+
+        (Method::Post, "/api/vision/telegram/preview") => {
+            match ctx.vision.telegram_preview() {
+                Ok(v) => json_response(v),
+                Err(e) => json_error(400, &e),
+            }
+        }
 
         (Method::Post, "/api/vision/start") => {
             let body = read_body(&mut request);

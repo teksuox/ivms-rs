@@ -14,9 +14,9 @@ use windows_sys::Win32::UI::Shell::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     DispatchMessageW, GetCursorPos, GetMessageW, LoadImageW, PostQuitMessage, RegisterClassExW,
-    SetForegroundWindow, TrackPopupMenu, TranslateMessage, IMAGE_ICON, LR_DEFAULTSIZE, MF_STRING,
-    MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RIGHTBUTTON, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
-    WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSEXW,
+    SetForegroundWindow, TrackPopupMenu, TranslateMessage, IMAGE_ICON, LR_DEFAULTSIZE, MF_DISABLED,
+    MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RIGHTBUTTON,
+    WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSEXW,
 };
 
 /// Mensaje privado que la bandeja envía a la ventana oculta.
@@ -26,6 +26,12 @@ const ID_EXIT: usize = 1002;
 const CLASS_NAME: &str = "ivms-web-tray";
 
 static PANEL_URL: OnceLock<String> = OnceLock::new();
+/// Texto que distingue la instancia (p. ej. «PRUEBAS · puerto 8100»).
+static PANEL_LABEL: OnceLock<String> = OnceLock::new();
+
+fn panel_label() -> &'static str {
+    PANEL_LABEL.get().map(String::as_str).unwrap_or("ivms-web")
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -43,8 +49,17 @@ fn show_menu(hwnd: HWND) {
         if menu.is_null() {
             return;
         }
+        let header = wide(panel_label());
         let open_label = wide("Abrir panel");
         let exit_label = wide("Salir");
+        // Cabecera deshabilitada: identifica la instancia si hay varias.
+        AppendMenuW(
+            menu,
+            MF_STRING | MF_DISABLED | MF_GRAYED,
+            0,
+            header.as_ptr(),
+        );
+        AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
         AppendMenuW(menu, MF_STRING, ID_OPEN, open_label.as_ptr());
         AppendMenuW(menu, MF_STRING, ID_EXIT, exit_label.as_ptr());
 
@@ -101,8 +116,9 @@ unsafe extern "system" fn window_proc(
 
 /// Crea la ventana oculta con su icono y procesa el bucle de mensajes
 /// hasta que el usuario elige «Salir» en el menú de la bandeja.
-pub fn run(url: &str) {
+pub fn run(url: &str, label: &str) {
     let _ = PANEL_URL.set(url.to_string());
+    let _ = PANEL_LABEL.set(label.to_string());
 
     unsafe {
         let hinst = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(
@@ -122,7 +138,7 @@ pub fn run(url: &str) {
             }
         }
 
-        let title = wide("ivms-web");
+        let title = wide(panel_label());
         let hwnd = CreateWindowExW(
             0,
             class_name.as_ptr(),
@@ -160,7 +176,7 @@ pub fn run(url: &str) {
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.uCallbackMessage = TRAY_MSG;
         nid.hIcon = icon;
-        let tip = "ivms-web — clic para abrir el panel";
+        let tip = format!("{} — clic para abrir el panel", panel_label());
         for (i, u) in tip.encode_utf16().enumerate().take(127) {
             nid.szTip[i] = u;
         }

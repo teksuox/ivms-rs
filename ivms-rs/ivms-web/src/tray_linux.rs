@@ -16,6 +16,7 @@ use std::time::Duration;
 
 struct PanelTray {
     url: String,
+    label: String,
     exit: Arc<AtomicBool>,
 }
 
@@ -25,7 +26,7 @@ impl ksni::Tray for PanelTray {
     }
 
     fn title(&self) -> String {
-        "ivms-web".into()
+        self.label.clone()
     }
 
     fn icon_name(&self) -> String {
@@ -65,7 +66,7 @@ impl ksni::Tray for PanelTray {
 
 /// Publica el icono y espera hasta «Salir». Sin sesión gráfica usable,
 /// aparca para siempre (el HTTP corre en su propio hilo).
-pub fn run(url: &str) {
+pub fn run(url: &str, label: &str) {
     // El watcher SNI solo existe en una sesión de escritorio. Sin bus de
     // sesión no hay bandeja posible: no se intenta siquiera.
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none()
@@ -79,6 +80,7 @@ pub fn run(url: &str) {
     let exit = Arc::new(AtomicBool::new(false));
     let tray = PanelTray {
         url: url.to_string(),
+        label: label.to_string(),
         exit: Arc::clone(&exit),
     };
 
