@@ -140,9 +140,12 @@ jobs:
         run: |
           Set-Location ivms-rs
           ./packaging/windows/build-installer.ps1
-          $exePath = "dist/windows/ivms-web-setup-0.2.0.exe"
+          # La version sale de Cargo.toml: nunca queda fijada a mano aqui.
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+          $exePath = "dist/windows/ivms-web-setup-$version.exe"
           $hash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
-          "$hash  ivms-web-setup-0.2.0.exe" | Set-Content "$exePath.sha256" -Encoding ascii
+          "$hash  ivms-web-setup-$version.exe" | Set-Content "$exePath.sha256" -Encoding ascii
           Get-Content "$exePath.sha256"
 
       - name: Upload Windows artifact
@@ -150,8 +153,8 @@ jobs:
         with:
           name: ivms-web-windows-amd64
           path: |
-            ivms-rs/dist/windows/ivms-web-setup-0.2.0.exe
-            ivms-rs/dist/windows/ivms-web-setup-0.2.0.exe.sha256
+            ivms-rs/dist/windows/ivms-web-setup-*.exe
+            ivms-rs/dist/windows/ivms-web-setup-*.exe.sha256
           if-no-files-found: error
 
   release:
