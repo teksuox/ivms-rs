@@ -374,7 +374,7 @@ credencial de systemd o fichero `password` en Linux).
 
 ### Windows (sin administrador)
 
-**Instalador precompilado:** descarga `ivms-web-setup-0.2.0.exe` (y su suma
+**Instalador precompilado:** descarga `ivms-web-setup-0.2.1.exe` (y su suma
 `.sha256`) desde [GitHub Releases](https://github.com/teksuox/ivms-rs/releases),
 ejecútalo y sigue el asistente. No requiere privilegios de administrador.
 Incluye go2rtc, ONNX Runtime, el modelo YOLOX-Nano y sus textos de licencia.
@@ -388,7 +388,7 @@ de `tools/vision/` indicados en Requisitos e Inno Setup 6. Desde `ivms-rs/`:
 ```
 
 El script compila `ivms-web` en release y genera
-`ivms-rs\dist\windows\ivms-web-setup-0.2.0.exe`. El asistente pide una sola vez
+`ivms-rs\dist\windows\ivms-web-setup-0.2.1.exe`. El asistente pide una sola vez
 IP/puerto/usuario/contraseña del NVR, puerto del panel y contraseña del panel;
 instala en `%LOCALAPPDATA%\Programs\ivms-web`, crea accesos directos, permite
 activar el inicio automático e incluye desinstalador. La contraseña del NVR se
@@ -397,7 +397,7 @@ guarda cifrada con DPAPI para el usuario que instala.
 También admite despliegue silencioso:
 
 ```powershell
-.\ivms-web-setup-0.2.0.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
+.\ivms-web-setup-0.2.1.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
   /NVRPORT=80 /USER=admin /WEBPORT=8099 `
   /PASSWORD_FILE=C:\temp\nvr.txt /PANEL_PASSWORD_FILE=C:\temp\panel.txt
 ```

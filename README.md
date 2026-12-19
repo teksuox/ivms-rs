@@ -362,7 +362,7 @@ Windows; systemd credential or `password` file on Linux).
 
 ### Windows (no administrator required)
 
-**Prebuilt installer:** download `ivms-web-setup-0.2.0.exe` (and its `.sha256`
+**Prebuilt installer:** download `ivms-web-setup-0.2.1.exe` (and its `.sha256`
 checksum) from [GitHub Releases](https://github.com/teksuox/ivms-rs/releases),
 run it, and follow the wizard. It does not require administrator privileges.
 It bundles go2rtc, ONNX Runtime, the YOLOX-Nano model, and their license texts.
@@ -377,7 +377,7 @@ To build the installer yourself, you need
 ```
 
 The script builds `ivms-web` in release mode and generates
-`ivms-rs\dist\windows\ivms-web-setup-0.2.0.exe`. The wizard asks once for NVR
+`ivms-rs\dist\windows\ivms-web-setup-0.2.1.exe`. The wizard asks once for NVR
 host/port/user/password, dashboard port, and dashboard password; it installs
 under `%LOCALAPPDATA%\Programs\ivms-web`, creates shortcuts, optionally enables
 autostart, and includes an uninstaller. The NVR password is kept encrypted with
@@ -386,7 +386,7 @@ DPAPI for the installing user.
 Silent/unattended deployment is supported:
 
 ```powershell
-.\ivms-web-setup-0.2.0.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
+.\ivms-web-setup-0.2.1.exe /VERYSILENT /NORESTART /HOST=192.168.1.64 `
   /NVRPORT=80 /USER=admin /WEBPORT=8099 `
   /PASSWORD_FILE=C:\temp\nvr.txt /PANEL_PASSWORD_FILE=C:\temp\panel.txt
 ```

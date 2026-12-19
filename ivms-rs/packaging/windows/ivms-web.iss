@@ -4,7 +4,7 @@
 ; del panel (independiente de la del NVR) que se guarda como hash Argon2id.
 
 #define MyAppName "ivms-web"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.2.1"
 #define MyAppPublisher "ivms-rs"
 #define MyAppExeName "ivms-web.exe"
 #define MyDataDir "{localappdata}\ivms-web"

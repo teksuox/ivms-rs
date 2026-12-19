@@ -1,4 +1,4 @@
-ivms-web 0.2.0 — dashboard local para NVR Hikvision
+ivms-web 0.2.1 — dashboard local para NVR Hikvision
 ====================================================
 
 Arranque

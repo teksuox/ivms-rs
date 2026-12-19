@@ -1,4 +1,4 @@
-ivms-web 0.2.0 — instalación en Linux
+ivms-web 0.2.1 — instalación en Linux
 =====================================
 
 Contenido

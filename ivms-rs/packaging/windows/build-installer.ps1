@@ -56,7 +56,7 @@ if (-not $iscc) {
 & $iscc (Join-Path $here 'ivms-web.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC falló con código $LASTEXITCODE" }
 
-$out = Join-Path $repo 'dist\windows\ivms-web-setup-0.2.0.exe'
+$out = Join-Path $repo 'dist\windows\ivms-web-setup-0.2.1.exe'
 if (-not (Test-Path $out)) { throw "ISCC terminó pero no encuentro $out" }
 
 Write-Host ""
