@@ -26,7 +26,11 @@ const NUM_CLASSES: usize = 80;
 const CHANNELS: usize = 5 + NUM_CLASSES;
 const ANCHORS: usize = 3549;
 const PAD: f32 = 114.0;
-const CONF_THRESHOLD: f32 = 0.30;
+/// Confianza mínima por defecto (40 %). Se puede ajustar desde `/vision`.
+const DEFAULT_MIN_CONFIDENCE: f32 = 0.40;
+/// Límites del ajuste de confianza mínima.
+const MIN_CONFIDENCE_MIN: f32 = 0.30;
+const MIN_CONFIDENCE_MAX: f32 = 0.90;
 const NMS_IOU: f32 = 0.45;
 /// Una cámara cuenta como "detectando ahora" si su última captura es reciente.
 const ACTIVE_FRESH_MS: u64 = 5000;
@@ -79,6 +83,8 @@ impl Default for TelegramCfg {
 struct VisionConfig {
     schedule: ScheduleCfg,
     telegram: TelegramCfg,
+    /// Confianza mínima (0..1) para aceptar una persona.
+    min_confidence: f32,
 }
 
 impl Default for VisionConfig {
@@ -86,6 +92,7 @@ impl Default for VisionConfig {
         Self {
             schedule: ScheduleCfg::default(),
             telegram: TelegramCfg::default(),
+            min_confidence: DEFAULT_MIN_CONFIDENCE,
         }
     }
 }
@@ -307,11 +314,16 @@ impl Vision {
 
     /// Configuración visible para `/vision` (nunca incluye el token).
     pub fn config_json(&self) -> Value {
-        let (schedule, telegram) = self.config_snapshot();
-        json!({ "ok": true, "schedule": schedule, "telegram": telegram })
+        let (schedule, telegram, detection) = self.config_snapshot();
+        json!({
+            "ok": true,
+            "schedule": schedule,
+            "telegram": telegram,
+            "detection": detection,
+        })
     }
 
-    fn config_snapshot(&self) -> (Value, Value) {
+    fn config_snapshot(&self) -> (Value, Value, Value) {
         let cfg = self
             .config
             .lock()
@@ -326,6 +338,7 @@ impl Vision {
         (
             schedule_json(&cfg.schedule),
             telegram_json(&cfg.telegram, token_set, &notify),
+            detection_json(cfg.min_confidence),
         )
     }
 
@@ -369,6 +382,28 @@ impl Vision {
             } else {
                 active_days.join(" ")
             }
+        ));
+        Ok(self.config_json())
+    }
+
+    /// Ajusta la confianza mínima para aceptar una detección de persona.
+    pub fn set_detection(&self, min_confidence: f32) -> Result<Value, String> {
+        if !min_confidence.is_finite()
+            || !(MIN_CONFIDENCE_MIN..=MIN_CONFIDENCE_MAX).contains(&min_confidence)
+        {
+            return Err(format!(
+                "la confianza mínima debe estar entre {} % y {} %",
+                (MIN_CONFIDENCE_MIN * 100.0).round() as u32,
+                (MIN_CONFIDENCE_MAX * 100.0).round() as u32
+            ));
+        }
+        let mut cfg = self.config.lock().unwrap().clone();
+        cfg.min_confidence = min_confidence;
+        save_vision_config(&self.config_path, &cfg)?;
+        *self.config.lock().unwrap() = cfg;
+        crate::log_line(&format!(
+            "visión: confianza mínima {:.0} %",
+            min_confidence * 100.0
         ));
         Ok(self.config_json())
     }
@@ -509,7 +544,7 @@ impl Vision {
 
     /// Estado completo que consume `/vision` mediante `/api/vision/state`.
     pub fn status(&self) -> Value {
-        let (schedule, telegram) = self.config_snapshot();
+        let (schedule, telegram, detection) = self.config_snapshot();
         let now = now_ms();
         let mut inner = self.inner.lock().unwrap();
         maybe_mark_success(&mut inner, now);
@@ -602,6 +637,7 @@ impl Vision {
             },
             "schedule": schedule,
             "telegram": telegram,
+            "detection": detection,
             "error": inner.error,
             "cameras": cameras,
         })
@@ -661,6 +697,12 @@ fn load_vision_config(path: &Path) -> VisionConfig {
             cfg.telegram.cooldown_secs = secs;
         }
     }
+    if let Some(conf) = v.get("minConfidence").and_then(Value::as_f64) {
+        let conf = conf as f32;
+        if conf.is_finite() {
+            cfg.min_confidence = conf.clamp(MIN_CONFIDENCE_MIN, MIN_CONFIDENCE_MAX);
+        }
+    }
     cfg
 }
 
@@ -674,6 +716,7 @@ fn save_vision_config(path: &Path, cfg: &VisionConfig) -> Result<(), String> {
     }
     let data = json!({
         "version": 1,
+        "minConfidence": cfg.min_confidence,
         "schedule": {
             "enabled": cfg.schedule.enabled,
             "start": fmt_hhmm(cfg.schedule.start_min),
@@ -770,6 +813,15 @@ fn telegram_json(cfg: &TelegramCfg, token_set: bool, notify: &NotifyState) -> Va
         "lastAttemptMs": notify.last_attempt_ms,
         "lastOkMs": notify.last_ok_ms,
         "lastError": notify.last_error,
+    })
+}
+
+fn detection_json(min_confidence: f32) -> Value {
+    json!({
+        "minConfidence": min_confidence,
+        "minPercent": (min_confidence * 100.0).round() as u32,
+        "min": (MIN_CONFIDENCE_MIN * 100.0).round() as u32,
+        "max": (MIN_CONFIDENCE_MAX * 100.0).round() as u32,
     })
 }
 
@@ -1181,6 +1233,11 @@ fn worker(engine: Arc<Vision>, gen: u64) {
 
     while is_current() {
         let t_cycle = Instant::now();
+        let min_confidence = engine
+            .config
+            .lock()
+            .map(|c| c.min_confidence)
+            .unwrap_or(DEFAULT_MIN_CONFIDENCE);
         let tg = engine.telegram_ready();
         if tg.is_none() {
             pending.clear();
@@ -1225,7 +1282,7 @@ fn worker(engine: Arc<Vision>, gen: u64) {
             match result {
                 Ok(fetched) => {
                     let t_inf = Instant::now();
-                    match detect(&mut session, &fetched.bytes) {
+                    match detect(&mut session, &fetched.bytes, min_confidence) {
                         Ok(det) => {
                             let infer_ms = t_inf.elapsed().as_secs_f64() * 1000.0;
                             let now = now_ms();
@@ -1625,6 +1682,7 @@ fn decode(
     ratio: f32,
     img_w: u32,
     img_h: u32,
+    conf_threshold: f32,
 ) -> Result<Vec<NormBox>, String> {
     if dims.len() != 3 || dims[0] != 1 {
         return Err(format!("forma de salida inesperada: {dims:?}"));
@@ -1662,7 +1720,7 @@ fn decode(
         for gy in 0..grid {
             for gx in 0..grid {
                 let score = at(idx, 4) * at(idx, 5);
-                if score >= CONF_THRESHOLD {
+                if score >= conf_threshold {
                     let cx = (at(idx, 0) + gx as f32) * stride as f32;
                     let cy = (at(idx, 1) + gy as f32) * stride as f32;
                     let bw = at(idx, 2).exp() * stride as f32;
@@ -1712,7 +1770,11 @@ fn decode(
         .collect())
 }
 
-fn detect(session: &mut Session, jpeg: &[u8]) -> Result<DetectResult, String> {
+fn detect(
+    session: &mut Session,
+    jpeg: &[u8],
+    min_confidence: f32,
+) -> Result<DetectResult, String> {
     let img = image::load_from_memory(jpeg)
         .map_err(|e| format!("JPEG inválido: {e}"))?
         .to_rgb8();
@@ -1730,7 +1792,7 @@ fn detect(session: &mut Session, jpeg: &[u8]) -> Result<DetectResult, String> {
         .try_extract_tensor::<f32>()
         .map_err(|e| format!("salida del modelo: {e}"))?;
     let dims: Vec<i64> = shape.iter().copied().collect();
-    let boxes = decode(&dims, values, ratio, w, h)?;
+    let boxes = decode(&dims, values, ratio, w, h, min_confidence)?;
     Ok(DetectResult {
         width: w,
         height: h,
@@ -1801,6 +1863,7 @@ mod tests {
         assert!(!missing.schedule.enabled);
         assert!(!missing.telegram.enabled);
         assert!(missing.telegram.chat_id.is_empty());
+        assert!((missing.min_confidence - DEFAULT_MIN_CONFIDENCE).abs() < 1e-6);
 
         let cfg = VisionConfig {
             schedule: ScheduleCfg {
@@ -1814,6 +1877,7 @@ mod tests {
                 chat_id: "123456".into(),
                 cooldown_secs: 120,
             },
+            min_confidence: 0.55,
         };
         save_vision_config(&path, &cfg).unwrap();
         let text = fs::read_to_string(&path).unwrap();
@@ -1829,7 +1893,26 @@ mod tests {
         assert!(loaded.telegram.enabled);
         assert_eq!(loaded.telegram.chat_id, "123456");
         assert_eq!(loaded.telegram.cooldown_secs, 120);
+        assert!((loaded.min_confidence - 0.55).abs() < 1e-6);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn confidence_threshold_filters_weak_detections() {
+        let mut data = vec![0f32; ANCHORS * CHANNELS];
+        // Ancla 0: caja de 160×160 px con confianza 35 %.
+        data[0] = 0.0; // cx
+        data[1] = 0.0; // cy
+        data[2] = 20f32.ln(); // bw
+        data[3] = 20f32.ln(); // bh
+        data[4] = 0.35; // objectness
+        data[5] = 1.0; // person
+        let dims = [1i64, ANCHORS as i64, CHANNELS as i64];
+        let low = decode(&dims, &data, 1.0, INPUT as u32, INPUT as u32, 0.34).unwrap();
+        assert_eq!(low.len(), 1);
+        assert!((low[0].score - 0.35).abs() < 1e-5);
+        let high = decode(&dims, &data, 1.0, INPUT as u32, INPUT as u32, 0.40).unwrap();
+        assert!(high.is_empty(), "35 % no debe superar el umbral de 40 %");
     }
 
     #[test]

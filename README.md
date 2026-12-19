@@ -241,7 +241,8 @@ characters), independent from the NVR password.
 - **How detection works:** `ivms-web` discovers the recorder channels that
   have video, fetches an ISAPI JPEG snapshot per camera in parallel, and runs
   the official YOLOX-Nano model locally through ONNX Runtime in Rust. Only the
-  `person` class is used (confidence ≥ 0.30, NMS IoU 0.45). The `/vision` page
+  `person` class is used (confidence ≥ 0.40 by default, adjustable from 30 % to
+  90 % in `vision.json`/the **Detección** panel; NMS IoU 0.45). The `/vision` page
   polls `/api/vision/state`, draws the red boxes over each analyzed snapshot,
   and alerts (banner, sound, and Spanish voice message) when the configured
   number of distinct cameras has detected at least one person.
@@ -448,8 +449,9 @@ the GitHub Release.
 | `POST /api/settings/panel` | Session | Change dashboard password (requires current password) |
 | `POST /api/settings/autostart` | Session | Enable/disable autostart |
 | `GET /api/vision/state` | Session | Detection state, per-camera boxes/snapshots, schedule, Telegram status |
-| `GET /api/vision/config` | Session | Schedule and Telegram configuration (token is never returned) |
+| `GET /api/vision/config` | Session | Schedule, detection threshold, and Telegram configuration (token is never returned) |
 | `POST /api/vision/schedule` | Session | Save enabled flag, start/end `HH:MM`, and weekday list |
+| `POST /api/vision/detection` | Session | Save `minConfidence` (0.30–0.90) used to accept person detections |
 | `POST /api/vision/telegram` | Session | Save Telegram chat ID, cooldown, enabled flag, and optionally token |
 | `POST /api/vision/telegram/test` | Session | Send a test photo to Telegram |
 | `POST /api/vision/start` | Session | Start detection now (`required` distinct cameras, default 3) |

@@ -1156,6 +1156,18 @@ fn handle(mut request: Request, ctx: &Ctx) {
 
         (Method::Get, "/api/vision/config") => json_response(ctx.vision.config_json()),
 
+        (Method::Post, "/api/vision/detection") => {
+            let body = read_body(&mut request);
+            let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            match v.get("minConfidence").and_then(Value::as_f64) {
+                Some(min) => match ctx.vision.set_detection(min as f32) {
+                    Ok(cfg) => json_response(cfg),
+                    Err(e) => json_error(400, &e),
+                },
+                None => json_error(400, "falta minConfidence (0.30–0.90)"),
+            }
+        }
+
         (Method::Post, "/api/vision/schedule") => {
             let body = read_body(&mut request);
             let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);

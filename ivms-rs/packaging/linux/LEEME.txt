@@ -78,6 +78,9 @@ en el paquete (no hace falta Python ni instalar nada más). Muestra las cajas
 de las personas detectadas y avisa cuando el número de cámaras distintas
 (3 por defecto) llega a la meta.
 
+  - Detección: en "Detección" puedes ajustar la "Confianza mínima" (40 % por
+    defecto; rango 30–90 %) y pulsar "Guardar detección". Las detecciones por
+    debajo de ese porcentaje se ignoran y no generan avisos.
   - Horario automático: activa "Activar por horario", elige desde/hasta y los
     días de la semana y pulsa "Guardar horario". El servicio arranca y para la
     monitorización aunque cierres el navegador. Los tramos que cruzan medianoche
@@ -138,7 +141,7 @@ Dónde queda todo (en tu cuenta)
   ~/.config/ivms-web/ivms-web.cred        contraseña del NVR cifrada
   ~/.config/ivms-web/password             respaldo 0600 sin systemd-creds
   ~/.config/ivms-web/auth.json            hash del panel y secreto de sesiones
-  ~/.config/ivms-web/vision.json          horario y ajustes de Telegram (sin token)
+  ~/.config/ivms-web/vision.json          horario, confianza mínima y ajustes de Telegram (sin token)
   ~/.config/ivms-web/telegram.token       token del bot (0600, solo tu cuenta)
   ~/.config/systemd/user/ivms-web.service servicio de usuario
   ~/.local/share/applications/ivms-web.desktop  acceso en el menú

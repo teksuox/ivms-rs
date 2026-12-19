@@ -344,7 +344,7 @@
   <section class="grid" id="grid"></section>
 
   <section class="config" id="config">
-    <h2>⏰ Horario y 📱 avisos</h2>
+    <h2>⏰ Horario, 🔍 detección y 📱 avisos</h2>
     <div class="config-grid">
       <div class="panel">
         <h3>Horario automático</h3>
@@ -369,6 +369,20 @@
         </div>
         <div id="scheduleStatus" class="cfg-status">Cargando…</div>
         <p class="hint2">El servidor inicia la detección al entrar en el horario y la detiene al salir, aunque no tengas esta página abierta. Si el horario cruza medianoche (p. ej. 22:00–06:00) también funciona.</p>
+      </div>
+
+      <div class="panel">
+        <h3>Detección</h3>
+        <div class="row">
+          <label>Confianza mínima
+            <input id="detConf" type="number" min="30" max="90" step="1" value="40" style="width:72px">
+            %</label>
+        </div>
+        <div class="row" style="margin-bottom:0">
+          <button id="saveDetectionBtn" class="primary">Guardar detección</button>
+        </div>
+        <div id="detectionStatus" class="cfg-status">Cargando…</div>
+        <p class="hint2">Solo se cuenta y se avisa una persona cuando el modelo alcanza esta confianza. Súbela si hay falsos positivos; bájala si no detecta personas lejanas o parcialmente tapadas. Rango: 30–90 %; por defecto 40 %.</p>
       </div>
 
       <div class="panel">
@@ -398,7 +412,7 @@
 
   <p class="foot">
     Cada tarjeta muestra la última captura analizada y las cajas de las personas detectadas.
-    Se considera detección con confianza <code>≥ 30 %</code>; la prueba se supera cuando el número de
+    Se considera detección con confianza <code id="confFoot">≥ 40 %</code>; la prueba se supera cuando el número de
     <b>cámaras distintas</b> que te han detectado al menos una vez alcanza la meta.
     «Detectando ahora» cuenta las cámaras que te ven en su última captura reciente.
     Si una cámara no responde, se muestra el error en su tarjeta y se reintenta.
@@ -416,7 +430,7 @@ let soundEnabled = false;
 let audioCtx = null;
 let announcedKey = null;
 let lastErrorText = "";
-const noticeUntil = { schedule: 0, telegram: 0 };
+const noticeUntil = { schedule: 0, telegram: 0, detection: 0 };
 
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -653,11 +667,33 @@ function writeStatus(id, text, ok) {
 
 function setNotice(kind, text, ok) {
   noticeUntil[kind] = Date.now() + 6000;
-  writeStatus(kind === "schedule" ? "scheduleStatus" : "telegramStatus", text, ok);
+  const statusId = kind === "schedule"
+    ? "scheduleStatus"
+    : kind === "telegram"
+      ? "telegramStatus"
+      : "detectionStatus";
+  writeStatus(statusId, text, ok);
 }
 
-function renderConfigStatus(sched, tg) {
+function applyDetection(det) {
+  if (!det) return;
+  const pct = Math.round((det.minConfidence ?? 0.4) * 100);
+  $("detConf").min = String(det.min ?? 30);
+  $("detConf").max = String(det.max ?? 90);
+  $("detConf").value = String(pct);
+  $("confFoot").textContent = `≥ ${pct} %`;
+}
+
+function renderConfigStatus(sched, tg, det) {
   const now = Date.now();
+  if (det && now >= noticeUntil.detection) {
+    const pct = Math.round((det.minConfidence ?? 0.4) * 100);
+    writeStatus(
+      "detectionStatus",
+      `Se ignoran las detecciones por debajo de ${pct} % de confianza`,
+      undefined
+    );
+  }
   if (sched && now >= noticeUntil.schedule) {
     if (sched.enabled) {
       const inside = !!sched.inWindow;
@@ -717,7 +753,8 @@ function applyConfigForm(cfg) {
   $("tgCooldown").value = String(t.cooldownSecs || 60);
   $("tgToken").value = "";
   $("tgClear").checked = false;
-  renderConfigStatus(s, t);
+  applyDetection(cfg.detection);
+  renderConfigStatus(s, t, cfg.detection);
 }
 
 async function loadConfig() {
@@ -731,7 +768,7 @@ async function loadConfig() {
 function render() {
   const st = current;
   if (!st) return;
-  renderConfigStatus(st.schedule, st.telegram);
+  renderConfigStatus(st.schedule, st.telegram, st.detection);
   const running = !!st.running;
   const total = st.totalCameras || 0;
   const required = st.required || 3;
@@ -951,6 +988,21 @@ $("saveScheduleBtn").addEventListener("click", async () => {
     );
   } catch (e) {
     setNotice("schedule", e.message || String(e), false);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("saveDetectionBtn").addEventListener("click", async () => {
+  const btn = $("saveDetectionBtn");
+  btn.disabled = true;
+  try {
+    const pct = Math.max(30, Math.min(90, Math.round(Number($("detConf").value) || 40)));
+    const res = await post("/api/vision/detection", { minConfidence: pct / 100 });
+    applyConfigForm(res);
+    setNotice("detection", `Confianza mínima guardada: ≥ ${pct} %`, true);
+  } catch (e) {
+    setNotice("detection", e.message || String(e), false);
   } finally {
     btn.disabled = false;
   }

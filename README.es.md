@@ -248,7 +248,8 @@ caracteres), independiente de la contraseña del NVR.
 - **Cómo funciona la detección:** `ivms-web` descubre los canales del grabador
   que tienen vídeo, pide una captura JPEG por ISAPI a cada cámara en paralelo y
   ejecuta el modelo oficial YOLOX-Nano en local mediante ONNX Runtime en Rust.
-  Solo se usa la clase `person` (confianza ≥ 0,30; NMS IoU 0,45). La página
+  Solo se usa la clase `person` (confianza ≥ 0,40 por defecto, ajustable entre
+  30 % y 90 % en `vision.json`/el panel **Detección**; NMS IoU 0,45). La página
   `/vision` consulta `/api/vision/state`, dibuja las cajas rojas sobre cada
   captura analizada y avisa (banner, sonido y mensaje de voz en español) cuando
   el número configurado de cámaras distintas ha detectado al menos una persona.
@@ -458,8 +459,9 @@ el tarball y las sumas de verificación a la release de GitHub.
 | `POST /api/settings/panel` | Sesión | Cambia la contraseña del panel (exige la actual) |
 | `POST /api/settings/autostart` | Sesión | Activa o desactiva el inicio automático |
 | `GET /api/vision/state` | Sesión | Estado de detección, cajas/capturas por cámara, horario y estado de Telegram |
-| `GET /api/vision/config` | Sesión | Configuración de horario y Telegram (el token nunca se devuelve) |
+| `GET /api/vision/config` | Sesión | Configuración de horario, confianza de detección y Telegram (el token nunca se devuelve) |
 | `POST /api/vision/schedule` | Sesión | Guarda activado, inicio/fin `HH:MM` y lista de días |
+| `POST /api/vision/detection` | Sesión | Guarda `minConfidence` (0,30–0,90) para aceptar detecciones de persona |
 | `POST /api/vision/telegram` | Sesión | Guarda Chat ID, enfriamiento, activado y opcionalmente el token |
 | `POST /api/vision/telegram/test` | Sesión | Envía una foto de prueba a Telegram |
 | `POST /api/vision/start` | Sesión | Inicia la detección ahora (`required` cámaras distintas, 3 por defecto) |

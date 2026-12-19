@@ -48,6 +48,9 @@ incluidos en la instalación (no hace falta Python ni instalar nada más).
 Muestra las cajas de las personas detectadas y avisa cuando el número de
 cámaras distintas (3 por defecto) llega a la meta.
 
+  - Detección: en "Detección" puedes ajustar la "Confianza mínima" (40 % por
+    defecto; rango 30–90 %) y pulsar "Guardar detección". Las detecciones por
+    debajo de ese porcentaje se ignoran y no generan avisos.
   - Horario automático: activa "Activar por horario", elige desde/hasta y los
     días de la semana y pulsa "Guardar horario". El servidor arranca y para la
     monitorización aunque cierres el navegador. Los tramos que cruzan
@@ -123,7 +126,7 @@ Datos guardados
   %LOCALAPPDATA%\ivms-web\auth.json               hash Argon2id del panel y
                                                   secreto de las sesiones
   %LOCALAPPDATA%\ivms-web\ivms-web-state.json     cámaras ocultas y orden
-  %LOCALAPPDATA%\ivms-web\vision.json             horario y ajustes de Telegram
+  %LOCALAPPDATA%\ivms-web\vision.json             horario, confianza mínima y ajustes de Telegram
                                                   (nunca guarda el token)
   %LOCALAPPDATA%\ivms-web\telegram.token          token del bot cifrado con DPAPI
                                                   (solo lo lee tu usuario)
