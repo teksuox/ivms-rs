@@ -2,6 +2,13 @@
 
 [English](README.md) | [Español](README.es.md)
 
+![ivms-rs: panel local para NVR/DVR Hikvision, Linux y Windows](docs/banner.svg)
+
+[![Linux](https://img.shields.io/badge/Linux-servicio%20systemd-2f7d32?logo=linux&logoColor=white)](#funciona-en-linux-y-windows)
+[![Windows](https://img.shields.io/badge/Windows-instalador-0078d4?logo=windows&logoColor=white)](#funciona-en-linux-y-windows)
+[![Rust](https://img.shields.io/badge/Rust-stable-b7410e?logo=rust&logoColor=white)]
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-yellow)](LICENSE)
+
 **Licencia:** [MIT](LICENSE) — gratis y de código abierto, incluido uso
 comercial. **Hecho con asistencia de IA** (consulta
 [Créditos y aviso de IA](#créditos-y-aviso-de-ia)).
@@ -15,6 +22,19 @@ Hikvision. Habla con el equipo mediante **ISAPI (HTTP + Digest)** y
 > Hikvision. Se ofrece "tal cual", sin garantías; úsalo únicamente con equipos
 > propios o para los que tengas autorización de acceso y cumple las leyes
 > aplicables.
+
+## Funciona en Linux y Windows
+
+iVMS-4200 de Hikvision es un cliente de Windows y no funciona de forma nativa
+en Linux. `ivms-web` está escrito en Rust y se distribuye para ambos sistemas:
+
+- **Linux:** paquete con `install.sh` que crea un servicio de usuario de
+  systemd, icono de bandeja y entrada de menú (sin root).
+- **Windows:** instalador Inno Setup por usuario, con arranque automático
+  opcional.
+
+El panel es una interfaz web normal: ejecuta el servidor en la máquina que
+llega al grabador y ábrelo desde cualquier navegador.
 
 ## Características
 

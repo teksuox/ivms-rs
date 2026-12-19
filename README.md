@@ -2,6 +2,13 @@
 
 [English](README.md) | [Español](README.es.md)
 
+![ivms-rs: panel local para NVR/DVR Hikvision, Linux y Windows](docs/banner.svg)
+
+[![Linux](https://img.shields.io/badge/Linux-systemd%20user%20service-2f7d32?logo=linux&logoColor=white)](#runs-on-linux-and-windows)
+[![Windows](https://img.shields.io/badge/Windows-per--user%20installer-0078d4?logo=windows&logoColor=white)](#runs-on-linux-and-windows)
+[![Rust](https://img.shields.io/badge/Rust-stable-b7410e?logo=rust&logoColor=white)]
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
+
 **License:** [MIT](LICENSE) — free and open source, including commercial use.
 **Made with AI assistance** (see
 [Credits and AI disclosure](#credits-and-ai-disclosure)).
@@ -14,6 +21,18 @@ without the proprietary HCNetSDK/PlayCtrl libraries.
 > Hikvision. Contains no Hikvision binaries, SDKs, or proprietary source code.
 > Provided "as is", without warranty; use only on equipment you own or are
 > authorized to access, and comply with applicable laws.
+
+## Runs on Linux and Windows
+
+Hikvision's iVMS-4200 is a Windows client and does not run natively on Linux.
+`ivms-web` is written in Rust and is distributed for both systems:
+
+- **Linux:** tarball with a per-user `install.sh` that sets up a systemd user
+  service, tray icon, and desktop entry (no root needed).
+- **Windows:** per-user Inno Setup installer with optional autostart.
+
+The dashboard is a normal web UI: run the server on the machine that reaches
+the recorder and open it from any browser.
 
 ## Features
 
